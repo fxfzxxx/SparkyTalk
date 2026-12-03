@@ -2,11 +2,19 @@
  * Demo seed: one company, an owner, two electricians and a two-level site.
  * Logins: admin / admin (owner), job / job (worker 张伟). Mike has no login.
  * Usage: pnpm --filter @sparkytalk/api db:seed
+ * Does nothing if the database already has a company, so it is safe to run on every deploy
+ * of a test environment.
  */
 import { db } from "./client";
 import { companies, employees } from "./schema";
 import { createSite } from "../lib/sites";
 import { hashPassword } from "../lib/password";
+
+const [existing] = await db.select({ id: companies.id }).from(companies).limit(1);
+if (existing) {
+  console.log("Seed skipped: database already has data.");
+  process.exit(0);
+}
 
 const [company] = await db.insert(companies).values({ name: "Demo Electrical Ltd" }).returning();
 if (!company) throw new Error("seed failed");
