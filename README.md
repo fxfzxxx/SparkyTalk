@@ -39,12 +39,19 @@ Checks: `pnpm typecheck` and `pnpm test`.
 
 ## Deploying
 
-- **Railway (api):** create a service from this repo with the root directory left at the repo
-  root and the config file path set to `apps/api/railway.json`. Add a Postgres plugin and set
-  `DATABASE_URL`, `ANTHROPIC_API_KEY`, `CORS_ORIGINS` (the Netlify URL). Migrations run as the
-  pre-deploy step.
-- **Netlify (admin):** set the base directory to `apps/admin`; `netlify.toml` holds the build
-  command. Set `NEXT_PUBLIC_API_URL` to the Railway URL.
+- **Railway (test deployment, project `SparkyTalk`):** two services built from `main` with Railpack,
+  root directory left at the repo root (pnpm workspace), plus a Postgres service.
+  - `api`: build `pnpm --filter @sparkytalk/api... build`, pre-deploy
+    `pnpm --filter @sparkytalk/api db:migrate && pnpm --filter @sparkytalk/api db:seed` (the seed
+    does nothing once the database has data; drop it before real data goes in), start
+    `pnpm --filter @sparkytalk/api start`, healthcheck `/health`. Variables: `DATABASE_URL` =
+    `${{Postgres.DATABASE_URL}}`, `ANTHROPIC_API_KEY`, `CORS_ORIGINS` = the admin domain.
+  - `admin`: build `pnpm --filter @sparkytalk/admin... build`, start
+    `pnpm --filter @sparkytalk/admin start`. `NEXT_PUBLIC_API_URL` = `https://${{api.RAILWAY_PUBLIC_DOMAIN}}`
+    (read at build time, so redeploy admin after changing it).
+  - These settings live on the services; `apps/api/railway.json` documents the same api commands.
+- **Netlify (admin, alternative):** set the base directory to `apps/admin`; `netlify.toml` holds the
+  build command. Set `NEXT_PUBLIC_API_URL` to the API URL.
 - **Mobile:** set `EXPO_PUBLIC_API_URL` and build with EAS.
 
 ## Database changes
