@@ -46,8 +46,12 @@ ul { margin: 0; padding-left: 18px; }
 .topbar nav { display: flex; gap: 12px; flex: 1; }
 .topbar a { color: var(--text); text-decoration: none; }
 .topbar a:hover { color: var(--accent); }
-.dev-user { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
-.dev-user input { width: 180px; max-width: 40vw; }
+.user-menu { font-size: 13px; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+
+.login { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
+.login form { width: 100%; max-width: 320px; display: flex; flex-direction: column; gap: 12px; }
+.login h1 { margin: 0 0 4px; font-size: 20px; }
+.login label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
 
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
 .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }

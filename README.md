@@ -24,14 +24,16 @@ pnpm install
 cp .env.example apps/api/.env          # fill in ANTHROPIC_API_KEY (never commit it)
 pnpm db:start                          # keep running; use a second terminal for the rest
 pnpm db:migrate
-pnpm --filter @sparkytalk/api db:seed  # demo users: admin (owner), worker1, worker2
+pnpm --filter @sparkytalk/api db:seed  # logins: admin/admin (owner), job/job (worker)
 pnpm dev                               # api :8787, admin :3000, Expo
 ```
 
-Until real auth is chosen, the API runs with `AUTH_MODE=dev`: clients send a username
-(`admin`, `worker1`, `worker2`) or employee id in the `x-dev-user-id` header. Type the username
-into the admin top bar or the mobile 「我」 tab.
-The API refuses to start with `AUTH_MODE=dev` when `NODE_ENV=production`.
+Until a real auth provider is chosen, login is username + password: `POST /auth/login` returns a
+session token (30 days) that clients send as `Authorization: Bearer <token>`. Passwords are scrypt
+hashes; only a SHA-256 of each token is stored (`sessions` table). Log in on the admin site or the
+mobile 「我」 tab. To give an employee a login or change a password (signs them out everywhere):
+`pnpm --filter @sparkytalk/api user:set-login <username|employee id> <password> [new username]`.
+The demo passwords are trivial — change them before putting real data on a public deployment.
 
 Checks: `pnpm typecheck` and `pnpm test`.
 

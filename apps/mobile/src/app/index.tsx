@@ -10,7 +10,7 @@ import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { api } from '@/lib/api';
 import { currentPosition, syncGeofences } from '@/lib/geofence';
-import { getUserId } from '@/lib/session';
+import { getToken } from '@/lib/session';
 
 /** Worker's jobs for today, with one-tap "我在这个工地". */
 export default function TodayScreen() {
@@ -20,8 +20,8 @@ export default function TodayScreen() {
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!getUserId()) {
-      setError('先在「我」里设置用户');
+    if (!getToken()) {
+      setError('先在「我」里登录');
       return;
     }
     setLoading(true);
@@ -38,7 +38,7 @@ export default function TodayScreen() {
     }
   }, []);
 
-  // Reload whenever the tab is shown, e.g. after switching user in 「我」.
+  // Reload whenever the tab is shown, e.g. after logging in on 「我」.
   useFocusEffect(
     useCallback(() => {
       void load();

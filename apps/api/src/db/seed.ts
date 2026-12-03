@@ -1,10 +1,12 @@
 /**
- * Dev seed: one company, an owner, two electricians and a two-level site.
+ * Demo seed: one company, an owner, two electricians and a two-level site.
+ * Logins: admin / admin (owner), job / job (worker 张伟). Mike has no login.
  * Usage: pnpm --filter @sparkytalk/api db:seed
  */
 import { db } from "./client";
 import { companies, employees } from "./schema";
 import { createSite } from "../lib/sites";
+import { hashPassword } from "../lib/password";
 
 const [company] = await db.insert(companies).values({ name: "Demo Electrical Ltd" }).returning();
 if (!company) throw new Error("seed failed");
@@ -12,9 +14,23 @@ if (!company) throw new Error("seed failed");
 const staff = await db
   .insert(employees)
   .values([
-    { companyId: company.id, name: "Aaron Li", username: "admin", aliases: ["老板", "Aaron"], role: "owner" },
-    { companyId: company.id, name: "张伟", username: "worker1", aliases: ["小张", "Zhang", "David"], role: "worker" },
-    { companyId: company.id, name: "Mike Brown", username: "worker2", aliases: ["Mike"], role: "worker" },
+    {
+      companyId: company.id,
+      name: "Aaron Li",
+      username: "admin",
+      passwordHash: await hashPassword("admin"),
+      aliases: ["老板", "Aaron"],
+      role: "owner",
+    },
+    {
+      companyId: company.id,
+      name: "张伟",
+      username: "job",
+      passwordHash: await hashPassword("job"),
+      aliases: ["小张", "Zhang", "David"],
+      role: "worker",
+    },
+    { companyId: company.id, name: "Mike Brown", username: null, aliases: ["Mike"], role: "worker" },
   ])
   .returning();
 
@@ -41,5 +57,8 @@ await db.transaction(async (tx) => {
 });
 
 console.log("Seeded company", company.id);
-for (const e of staff) console.log(`  ${e.role.padEnd(6)} ${e.name}  用户名: ${e.username}`);
+for (const e of staff) {
+  const login = e.username ? `用户名 ${e.username} / 密码 ${e.username}` : "不能登录";
+  console.log(`  ${e.role.padEnd(6)} ${e.name}  ${login}`);
+}
 process.exit(0);

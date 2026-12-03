@@ -1,10 +1,17 @@
+import type { Me } from '@sparkytalk/shared';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
-const KEY = 'sparkytalk.devUser';
-let current: string | null = null;
+const KEY = 'sparkytalk.session';
 
-// expo-secure-store has no web implementation; the web preview keeps the username in localStorage.
+export interface Session {
+  token: string;
+  user: Me;
+}
+
+let current: Session | null = null;
+
+// expo-secure-store has no web implementation; the web preview keeps the session in localStorage.
 const store =
   Platform.OS === 'web'
     ? {
@@ -14,18 +21,27 @@ const store =
       }
     : SecureStore;
 
-/** Dev-mode identity until real auth lands: the username sent as x-dev-user-id. */
-export function getUserId(): string | null {
+export function getSession(): Session | null {
   return current;
 }
 
-export async function loadSession(): Promise<string | null> {
-  current = await store.getItemAsync(KEY);
+export function getToken(): string | null {
+  return current?.token ?? null;
+}
+
+/** Restores the saved session; the background geofence task calls this too. */
+export async function loadSession(): Promise<Session | null> {
+  const raw = await store.getItemAsync(KEY);
+  try {
+    current = raw ? (JSON.parse(raw) as Session) : null;
+  } catch {
+    current = null;
+  }
   return current;
 }
 
-export async function setSession(userId: string): Promise<void> {
-  current = userId.trim() || null;
-  if (current) await store.setItemAsync(KEY, current);
+export async function setSession(session: Session | null): Promise<void> {
+  current = session;
+  if (session) await store.setItemAsync(KEY, JSON.stringify(session));
   else await store.deleteItemAsync(KEY);
 }

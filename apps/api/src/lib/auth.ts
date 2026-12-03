@@ -1,8 +1,9 @@
 import type { Role } from "@sparkytalk/shared";
-import { eq } from "drizzle-orm";
+import { and, eq, gt } from "drizzle-orm";
 import { createMiddleware } from "hono/factory";
 import { db } from "../db/client";
-import { employees } from "../db/schema";
+import { employees, sessions } from "../db/schema";
+import { hashPassword, hashToken, newSessionToken, verifyPassword } from "./password";
 
 export interface AuthUser {
   id: string;
@@ -11,33 +12,59 @@ export interface AuthUser {
   role: Role;
 }
 
-export type AppEnv = { Variables: { user: AuthUser } };
+export type AppEnv = { Variables: { user: AuthUser; sessionId: string } };
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export function assertAuthConfig() {
-  if (process.env.AUTH_MODE === "dev" && process.env.NODE_ENV === "production") {
-    throw new Error("AUTH_MODE=dev must not be used in production");
-  }
-}
+const SESSION_DAYS = 30;
 
 /**
- * TODO(auth): replace with a real provider (see CLAUDE.md, Auth 待定).
- * Until then only AUTH_MODE=dev is supported: the caller names an employee by
- * username (e.g. "admin") or id in the x-dev-user-id header.
+ * Username + password login (temporary, until a real auth provider is chosen — CLAUDE.md).
+ * Returns null on a wrong username or password, without saying which.
  */
+export async function login(
+  username: string,
+  password: string,
+): Promise<{ token: string; user: AuthUser } | null> {
+  const [row] = await db
+    .select()
+    .from(employees)
+    .where(eq(employees.username, username.trim().toLowerCase()))
+    .limit(1);
+  // Hash anyway when the user is unknown, so timing doesn't reveal which usernames exist.
+  const ok = row?.passwordHash
+    ? await verifyPassword(password, row.passwordHash)
+    : (await hashPassword(password), false);
+  if (!row || !ok) return null;
+
+  const token = newSessionToken();
+  await db.insert(sessions).values({
+    tokenHash: hashToken(token),
+    employeeId: row.id,
+    expiresAt: new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000),
+  });
+  return { token, user: { id: row.id, companyId: row.companyId, name: row.name, role: row.role } };
+}
+
+/** Requires `Authorization: Bearer <token>` from a live session. */
 export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
-  if (process.env.AUTH_MODE !== "dev") {
-    return c.json({ error: "auth_not_configured" }, 501);
-  }
-  const login = c.req.header("x-dev-user-id")?.trim();
-  if (!login) return c.json({ error: "unauthenticated" }, 401);
-  const match = UUID_RE.test(login)
-    ? eq(employees.id, login)
-    : eq(employees.username, login.toLowerCase());
-  const [row] = await db.select().from(employees).where(match).limit(1);
+  const header = c.req.header("authorization") ?? "";
+  const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+  if (!token) return c.json({ error: "unauthenticated" }, 401);
+  const [row] = await db
+    .select({
+      sessionId: sessions.id,
+      id: employees.id,
+      companyId: employees.companyId,
+      name: employees.name,
+      role: employees.role,
+    })
+    .from(sessions)
+    .innerJoin(employees, eq(sessions.employeeId, employees.id))
+    .where(and(eq(sessions.tokenHash, hashToken(token)), gt(sessions.expiresAt, new Date())))
+    .limit(1);
   if (!row) return c.json({ error: "unauthenticated" }, 401);
-  c.set("user", { id: row.id, companyId: row.companyId, name: row.name, role: row.role });
+  const { sessionId, ...user } = row;
+  c.set("user", user);
+  c.set("sessionId", sessionId);
   await next();
 });
 

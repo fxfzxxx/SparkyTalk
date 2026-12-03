@@ -59,20 +59,30 @@ export class ApiError extends Error {
   }
 }
 
-export interface ApiClientOptions {
-  baseUrl: string;
-  /** Dev-mode auth: the username (or employee id) to act as. Replaced when real auth lands. */
-  getUserId: () => string | null;
+export interface Me {
+  id: string;
+  companyId: string;
+  name: string;
+  role: Role;
 }
 
-export function createApiClient({ baseUrl, getUserId }: ApiClientOptions) {
+export interface ApiClientOptions {
+  baseUrl: string;
+  /** Session token from `login`, sent as a bearer token. */
+  getToken: () => string | null;
+  /** Called when the API answers 401 to a signed-in request (session expired or revoked). */
+  onUnauthorized?: () => void;
+}
+
+export function createApiClient({ baseUrl, getToken, onUnauthorized }: ApiClientOptions) {
   async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const headers = new Headers(init.headers);
-    const userId = getUserId();
-    if (userId) headers.set("x-dev-user-id", userId);
+    const token = getToken();
+    if (token) headers.set("authorization", `Bearer ${token}`);
     if (init.body && typeof init.body === "string") headers.set("content-type", "application/json");
     const res = await fetch(`${baseUrl.replace(/\/$/, "")}${path}`, { ...init, headers });
     const body: unknown = await res.json().catch(() => null);
+    if (res.status === 401 && token) onUnauthorized?.();
     if (!res.ok) throw new ApiError(res.status, body);
     return body as T;
   }
@@ -80,7 +90,11 @@ export function createApiClient({ baseUrl, getUserId }: ApiClientOptions) {
     request<T>(path, { method: "POST", body: JSON.stringify(data) });
 
   return {
-    me: () => request<{ id: string; companyId: string; name: string; role: Role }>("/v1/me"),
+    /** Wrong username or password → ApiError 401; too many attempts → 429. */
+    login: (username: string, password: string) =>
+      post<{ token: string; user: Me }>("/auth/login", { username, password }),
+    logout: () => post<{ ok: true }>("/auth/logout", {}),
+    me: () => request<Me>("/v1/me"),
     employees: () => request<Employee[]>("/v1/employees"),
     sites: () => request<Site[]>("/v1/sites"),
     createSite: (input: CreateSiteInput) => post<{ id: string }>("/v1/sites", input),

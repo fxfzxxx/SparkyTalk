@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { DevUserPicker } from "@/components/DevUserPicker";
+import { AuthShell } from "@/components/AuthShell";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -12,15 +11,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="zh-CN">
       <body>
-        <header className="topbar">
-          <strong>SparkyTalk</strong>
-          <nav>
-            <Link href="/">今日看板</Link>
-            <Link href="/sites">工地</Link>
-          </nav>
-          <DevUserPicker />
-        </header>
-        <main>{children}</main>
+        <AuthShell>{children}</AuthShell>
       </body>
     </html>
   );

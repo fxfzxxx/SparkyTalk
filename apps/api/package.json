@@ -11,7 +11,8 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:seed": "tsx --env-file-if-exists=.env src/db/seed.ts"
+    "db:seed": "tsx --env-file-if-exists=.env src/db/seed.ts",
+    "user:set-login": "tsx --env-file-if-exists=.env src/db/set-login.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.1",

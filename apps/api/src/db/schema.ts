@@ -59,14 +59,31 @@ export const employees = pgTable(
     id: id(),
     companyId: companyId(),
     name: text("name").notNull(),
-    /** Dev-mode login name (lowercase), e.g. "admin", "worker1". */
+    /** Login name (lowercase), e.g. "admin". Null = this employee cannot log in. */
     username: text("username").unique(),
+    /** scrypt hash (lib/password.ts). Null = no password set, login refused. */
+    passwordHash: text("password_hash"),
     aliases: text("aliases").array().notNull().default(sql`'{}'::text[]`),
     role: roleEnum("role").notNull(),
     phone: text("phone"),
     createdAt: createdAt(),
   },
   (t) => [index("employees_company_idx").on(t.companyId)],
+);
+
+/** Login sessions. Only a SHA-256 of the bearer token is stored. */
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: id(),
+    tokenHash: text("token_hash").notNull().unique(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("sessions_employee_idx").on(t.employeeId)],
 );
 
 export const sites = pgTable(
