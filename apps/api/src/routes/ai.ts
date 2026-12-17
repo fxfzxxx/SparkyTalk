@@ -4,6 +4,7 @@ import {
   AiRefusalError,
   extractBlueprint,
   interpretCommand,
+  type CallStats,
   type CommandContext,
 } from "@sparkytalk/ai";
 import {
@@ -69,6 +70,11 @@ async function loadContext(user: AuthUser) {
   return { ctx, known: knownEntities(staff.map((e) => e.id), sites) };
 }
 
+/** One JSON line per model call (Railway logs), to see where the wait goes. */
+function logAiCall(kind: "command" | "blueprint", model: string, stats: CallStats) {
+  console.log(JSON.stringify({ ai_call: kind, model, ...stats }));
+}
+
 function aiError(c: Context<AppEnv>, err: unknown) {
   if (err instanceof AiRefusalError) return c.json({ error: "ai_refused", detail: err.message }, 422);
   if (err instanceof AiParseError) return c.json({ error: "ai_unparseable", detail: err.message }, 502);
@@ -93,6 +99,7 @@ export const aiRoutes = new Hono<AppEnv>()
     } catch (err) {
       return aiError(c, err);
     }
+    logAiCall("command", result.model, result.stats);
 
     const [proposal] = await db
       .insert(aiProposals)
@@ -131,6 +138,7 @@ export const aiRoutes = new Hono<AppEnv>()
     } catch (err) {
       return aiError(c, err);
     }
+    logAiCall("blueprint", result.model, result.stats);
 
     const [proposal] = await db
       .insert(aiProposals)

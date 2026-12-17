@@ -7,7 +7,16 @@ import {
   type LocalDate,
   type Site,
 } from "@sparkytalk/shared";
-import { AiParseError, AiRefusalError, FALLBACK_BETA, MODEL, getClient } from "./client";
+import {
+  AiParseError,
+  AiRefusalError,
+  FALLBACK_BETA,
+  MODEL,
+  callStats,
+  effortFromEnv,
+  getClient,
+  type CallStats,
+} from "./client";
 import { COMMAND_PROMPT_VERSION, COMMAND_SYSTEM_PROMPT } from "./prompts/command";
 
 export interface CommandContext {
@@ -50,18 +59,22 @@ export interface InterpretResult {
   interpretation: CommandInterpretation;
   promptVersion: string;
   model: string;
+  stats: CallStats;
 }
 
 export async function interpretCommand(
   transcript: string,
   ctx: CommandContext,
 ): Promise<InterpretResult> {
+  // Tunable without a code change: set AI_COMMAND_EFFORT (low/medium/high) on the API service.
+  const effort = effortFromEnv("AI_COMMAND_EFFORT", "medium");
+  const started = performance.now();
   const response = await getClient().beta.messages.parse({
     model: MODEL,
     max_tokens: 16000,
     betas: [FALLBACK_BETA],
     fallbacks: "default",
-    output_config: { effort: "medium", format: betaZodOutputFormat(CommandInterpretation) },
+    output_config: { effort, format: betaZodOutputFormat(CommandInterpretation) },
     system: [{ type: "text", text: COMMAND_SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
     messages: [
       {
@@ -81,5 +94,6 @@ export async function interpretCommand(
     interpretation: response.parsed_output,
     promptVersion: COMMAND_PROMPT_VERSION,
     model: response.model,
+    stats: callStats(started, effort, response.usage),
   };
 }

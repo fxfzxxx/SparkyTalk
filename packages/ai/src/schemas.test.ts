@@ -56,3 +56,15 @@ describe("renderCommandContext", () => {
     expect(text).toContain('"items":[{"id":"item-1","name":"主线缆","aliases":["mains"]}]');
   });
 });
+
+describe("effortFromEnv", () => {
+  it("reads a valid effort and falls back otherwise", async () => {
+    const { effortFromEnv } = await import("./client");
+    process.env.TEST_EFFORT = " LOW ";
+    expect(effortFromEnv("TEST_EFFORT", "medium")).toBe("low");
+    process.env.TEST_EFFORT = "fastest";
+    expect(effortFromEnv("TEST_EFFORT", "medium")).toBe("medium");
+    delete process.env.TEST_EFFORT;
+    expect(effortFromEnv("TEST_EFFORT", "high")).toBe("high");
+  });
+});
