@@ -138,4 +138,37 @@ describe("buildCommandRefs", () => {
     expect(job.site.id).toBeNull();
     expect(job.assignees[0]?.id).toBe("emp-1");
   });
+
+  it("turns stored ids back into refs for replaying a conversation", () => {
+    const back = refs.toRefs({
+      summary: "s",
+      actions: [
+        {
+          type: "report_progress",
+          site: { id: "site-1", spoken: "151" },
+          updates: [{ roomId: "room-c", roomSpoken: "主卧", stage: "rough_in", status: "done", remainingDays: null }],
+          items: [{ itemId: "item-1", name: "主线缆", status: "done", remainingDays: null }],
+          note: null,
+        },
+        { type: "clarify", question: "哪个小张？", options: ["张伟", "张强"] },
+      ],
+    });
+    const p = back.actions[0];
+    if (p?.type !== "report_progress") throw new Error("wrong type");
+    expect([p.site.id, p.updates[0]?.roomId, p.items[0]?.itemId]).toEqual(["S1", "R3", "I1"]);
+  });
+
+  it("reads references out of a partial answer for the live console", () => {
+    const partial =
+      '{"actions":[{"type":"report_progress","site":{"id":"S1","spoken":"151 coast rd"},"updates":[{"roomId":"L1","roomSpoken":"一楼","stage":"rough_in"},{"roomId":null,"roomSpoken":"车库"';
+    expect(refs.traces(partial)).toEqual([
+      { kind: "site", spoken: "151 coast rd", matched: "151 Coast Rd" },
+      { kind: "level", spoken: "一楼", matched: "151 Coast Rd Ground（2 间）" },
+      { kind: "room", spoken: "车库", matched: null },
+    ]);
+    expect(refs.traces('{"actions":[{"type":"create_job","site":{"id":null,"spoken":"老王家"},"title":"t","stage":null,"assignees":[{"id":"E1","spoken":"小张"}')).toEqual([
+      { kind: "site", spoken: "老王家", matched: null },
+      { kind: "person", spoken: "小张", matched: "张伟" },
+    ]);
+  });
 });

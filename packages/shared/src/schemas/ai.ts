@@ -68,6 +68,8 @@ export const ReportProgressAction = z.object({
 export const ClarifyAction = z.object({
   type: z.literal("clarify"),
   question: z.string(),
+  /** Short answers shown as buttons; empty when the answer is free text. */
+  options: z.array(z.string()),
 });
 
 export const ProposedAction = z.discriminatedUnion("type", [
@@ -107,5 +109,7 @@ export type BlueprintExtraction = z.infer<typeof BlueprintExtraction>;
 
 export const VoiceCommandRequest = z.object({
   transcript: z.string().min(1),
+  /** Continue the conversation of this (pending) proposal: a reply, correction or chosen option. */
+  parentId: z.string().uuid().optional(),
 });
 export type VoiceCommandRequest = z.infer<typeof VoiceCommandRequest>;

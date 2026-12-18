@@ -14,7 +14,7 @@ import type {
 } from "./schemas/domain";
 import type { BlueprintExtraction, CommandInterpretation, ProposedAction } from "./schemas/ai";
 import type { LocalDate } from "./dates";
-import type { CommandProgress } from "./progress";
+import type { CommandStats, CommandStreamEvent } from "./progress";
 import type { Role, ScheduleEntryStatus, SiteVisitEventType, Stage } from "./enums";
 
 export interface PlanRow {
@@ -44,6 +44,8 @@ export interface VisitRow {
 export interface CommandProposal extends CommandInterpretation {
   proposalId: string;
   issues: { index: number; problem: string }[];
+  /** Present on answers from the streaming endpoint. */
+  stats?: CommandStats;
 }
 
 export interface BlueprintProposal extends BlueprintExtraction {
@@ -98,14 +100,14 @@ export function createApiClient({
     return body as T;
   }
   /**
-   * POST that answers with JSON lines (see /v1/ai/command/stream): calls onProgress for each
-   * progress line and resolves with the result. Without a readable body it still works,
+   * POST that answers with JSON lines (see /v1/ai/command/stream): calls onEvent for each
+   * line and resolves with the result. Without a readable body it still works,
    * with the progress arriving all at once at the end.
    */
   async function streamLines<T>(
     path: string,
     data: unknown,
-    onProgress: (p: CommandProgress) => void,
+    onEvent: (e: CommandStreamEvent) => void,
   ): Promise<T> {
     const headers = new Headers({ "content-type": "application/json" });
     const token = getToken();
@@ -125,14 +127,12 @@ export function createApiClient({
     const handle = (line: string) => {
       if (!line.trim()) return;
       const msg = JSON.parse(line) as
-        | ({ type: "progress" } & CommandProgress)
+        | CommandStreamEvent
         | { type: "result"; proposal: T }
         | { type: "error"; status: number; body: unknown };
-      if (msg.type === "progress") {
-        const { type: _type, ...progress } = msg;
-        onProgress(progress as CommandProgress);
-      } else if (msg.type === "result") result = msg.proposal;
-      else throw new ApiError(msg.status, msg.body);
+      if (msg.type === "result") result = msg.proposal;
+      else if (msg.type === "error") throw new ApiError(msg.status, msg.body);
+      else onEvent(msg);
     };
 
     const reader = res.body?.getReader();
@@ -182,9 +182,15 @@ export function createApiClient({
       request<{ date: LocalDate; plan: PlanRow[] }>(`/v1/schedule/me${date ? `?date=${date}` : ""}`),
     recordVisit: (input: SiteVisitEventInput) => post("/v1/visits", input),
     command: (transcript: string) => post<CommandProposal>("/v1/ai/command", { transcript }),
-    /** Like command, with live progress for the waiting screen. */
-    commandWithProgress: (transcript: string, onProgress: (p: CommandProgress) => void) =>
-      streamLines<CommandProposal>("/v1/ai/command/stream", { transcript }, onProgress),
+    /**
+     * Like command, streaming what the AI is doing. Pass parentId to continue that proposal's
+     * conversation (a reply, a correction or a chosen option); it is then superseded.
+     */
+    commandStream: (
+      transcript: string,
+      onEvent: (e: CommandStreamEvent) => void,
+      parentId?: string,
+    ) => streamLines<CommandProposal>("/v1/ai/command/stream", { transcript, parentId }, onEvent),
     uploadBlueprint: (file: Blob, filename: string) => {
       const form = new FormData();
       form.append("file", file, filename);

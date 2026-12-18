@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createApiClient } from "./api-client";
-import { describeProgress, progressFromPartial, progressStep, type CommandProgress } from "./progress";
+import { describeProgress, progressFromPartial, progressStep } from "./progress";
 
 describe("progressFromPartial", () => {
   it("counts what the model has written so far", () => {
@@ -19,7 +19,7 @@ describe("progressFromPartial", () => {
   });
 });
 
-describe("commandWithProgress", () => {
+describe("commandStream", () => {
   it("reads progress lines split across chunks, then the result", async () => {
     const lines = [
       { type: "progress", stage: "reading" },
@@ -39,8 +39,10 @@ describe("commandWithProgress", () => {
     });
     const fakeFetch = (async () => new Response(body, { status: 200 })) as typeof fetch;
     const api = createApiClient({ baseUrl: "http://x", getToken: () => "t", streamingFetch: fakeFetch });
-    const seen: CommandProgress["stage"][] = [];
-    const proposal = await api.commandWithProgress("hi", (p) => seen.push(p.stage));
+    const seen: string[] = [];
+    const proposal = await api.commandStream("hi", (e) => {
+      if (e.type === "progress") seen.push(e.stage);
+    });
     expect(seen).toEqual(["reading", "thinking", "writing"]);
     expect(proposal.proposalId).toBe("p1");
   });
@@ -49,6 +51,25 @@ describe("commandWithProgress", () => {
     const fakeFetch = (async () =>
       new Response(JSON.stringify({ type: "error", status: 422, body: { error: "ai_refused" } }) + "\n")) as typeof fetch;
     const api = createApiClient({ baseUrl: "http://x", getToken: () => "t", streamingFetch: fakeFetch });
-    await expect(api.commandWithProgress("hi", () => {})).rejects.toMatchObject({ status: 422 });
+    await expect(api.commandStream("hi", () => {})).rejects.toMatchObject({ status: 422 });
+  });
+});
+
+describe("reduceLive", () => {
+  it("builds the console state and drops repeated references", async () => {
+    const { EMPTY_LIVE, reduceLive } = await import("./progress");
+    let s = EMPTY_LIVE;
+    s = reduceLive(s, { type: "meta", model: "m", effort: "medium", employees: 3, sites: 2, rooms: 9, turns: 1 });
+    s = reduceLive(s, { type: "progress", stage: "thinking" });
+    s = reduceLive(s, { type: "thinking", text: "Matching " });
+    s = reduceLive(s, { type: "thinking", text: "小张." });
+    s = reduceLive(s, { type: "output", text: '{"actions":[' });
+    s = reduceLive(s, { type: "trace", kind: "level", spoken: "一楼", matched: "Ground" });
+    s = reduceLive(s, { type: "trace", kind: "level", spoken: "一楼", matched: "Ground" });
+    expect(s.thinking).toBe("Matching 小张.");
+    expect(s.traces).toHaveLength(1);
+    expect(s.meta?.rooms).toBe(9);
+    s = reduceLive(s, { type: "progress", stage: "thinking" });
+    expect(s.output).toBe("");
   });
 });

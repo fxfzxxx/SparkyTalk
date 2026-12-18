@@ -6,14 +6,16 @@ import {
   interpretCommand,
   type CallStats,
   type CommandContext,
+  type ConversationTurn,
 } from "@sparkytalk/ai";
 import {
   CreateSiteInput,
   ProposedAction,
   VoiceCommandRequest,
   nzDate,
-  type CommandProgress,
+  type CommandInterpretation,
   type CommandProposal,
+  type CommandStreamEvent,
   type Site,
 } from "@sparkytalk/shared";
 import { and, eq } from "drizzle-orm";
@@ -84,35 +86,94 @@ function aiError(c: Context<AppEnv>, err: unknown) {
   throw err;
 }
 
-/** Interpret a command, store the proposal, and return what the confirmation card shows. */
+/** A follow-up names a proposal that can't be continued. */
+class ConversationError extends Error {
+  constructor(
+    readonly status: 404 | 409,
+    readonly code: string,
+  ) {
+    super(code);
+  }
+}
+
+/** Longest conversation replayed to the AI; older turns are dropped. */
+const MAX_TURNS = 8;
+
+/** Earlier turns of a conversation, oldest first, ending at `parentId`. */
+async function loadConversation(user: AuthUser, parentId: string): Promise<ConversationTurn[]> {
+  const turns: ConversationTurn[] = [];
+  let id: string | null = parentId;
+  while (id && turns.length < MAX_TURNS - 1) {
+    const [row] = await db
+      .select()
+      .from(aiProposals)
+      .where(and(eq(aiProposals.id, id), eq(aiProposals.companyId, user.companyId)))
+      .limit(1);
+    if (!row || row.kind !== "command") throw new ConversationError(404, "conversation_not_found");
+    if (id === parentId) {
+      if (row.status !== "pending") throw new ConversationError(409, "already_resolved");
+      if (row.createdBy !== user.id && !isManager(user)) throw new ConversationError(404, "conversation_not_found");
+    }
+    turns.unshift({ transcript: row.input, answer: row.output as CommandInterpretation });
+    id = row.parentId;
+  }
+  return turns;
+}
+
+/** Interpret a command (or a follow-up), store the proposal, and return what the card shows. */
 async function runCommand(
   user: AuthUser,
   transcript: string,
-  onProgress?: (p: CommandProgress) => void,
+  parentId: string | undefined,
+  onEvent?: (e: CommandStreamEvent) => void,
 ): Promise<CommandProposal> {
+  const conversation = parentId ? await loadConversation(user, parentId) : [];
+  conversation.push({ transcript });
   const { ctx, known } = await loadContext(user);
-  const result = await interpretCommand(transcript, ctx, onProgress);
+  const result = await interpretCommand(conversation, ctx, onEvent);
   logAiCall("command", result.model, result.stats);
 
-  const [proposal] = await db
-    .insert(aiProposals)
-    .values({
-      companyId: user.companyId,
-      createdBy: user.id,
-      kind: "command",
-      input: transcript,
-      output: result.interpretation,
-      promptVersion: result.promptVersion,
-      model: result.model,
-    })
-    .returning({ id: aiProposals.id });
+  const proposalId = await db.transaction(async (tx) => {
+    if (parentId) {
+      // The earlier answer is replaced by this one; only one of two racing replies wins.
+      const claimed = await tx
+        .update(aiProposals)
+        .set({ status: "superseded", resolvedAt: new Date() })
+        .where(and(eq(aiProposals.id, parentId), eq(aiProposals.status, "pending")))
+        .returning({ id: aiProposals.id });
+      if (!claimed.length) throw new ConversationError(409, "already_resolved");
+    }
+    const [row] = await tx
+      .insert(aiProposals)
+      .values({
+        companyId: user.companyId,
+        createdBy: user.id,
+        kind: "command",
+        input: transcript,
+        output: result.interpretation,
+        promptVersion: result.promptVersion,
+        model: result.model,
+        parentId: parentId ?? null,
+      })
+      .returning({ id: aiProposals.id });
+    return row!.id;
+  });
 
   return {
-    proposalId: proposal!.id,
+    proposalId,
     ...result.interpretation,
     // Shown on the confirmation card so the user can fix references before confirming.
     issues: validateActions(result.interpretation.actions, user, known),
+    stats: { model: result.model, ...result.stats },
   };
+}
+
+/** Status and body for an error from runCommand; null when it is not one we expect. */
+function commandError(err: unknown): { status: 404 | 409 | 422 | 502; body: object } | null {
+  if (err instanceof ConversationError) return { status: err.status, body: { error: err.code } };
+  if (err instanceof AiRefusalError) return { status: 422, body: { error: "ai_refused", detail: err.message } };
+  if (err instanceof AiParseError) return { status: 502, body: { error: "ai_unparseable", detail: err.message } };
+  return null;
 }
 
 const ConfirmBody = z.union([
@@ -124,11 +185,13 @@ export const aiRoutes = new Hono<AppEnv>()
   /** Speech (already transcribed) or typed text → proposed actions awaiting confirmation. */
   .post("/command", zValidator("json", VoiceCommandRequest), async (c) => {
     const user = c.get("user");
-    const { transcript } = c.req.valid("json");
+    const { transcript, parentId } = c.req.valid("json");
     try {
-      return c.json(await runCommand(user, transcript));
+      return c.json(await runCommand(user, transcript, parentId));
     } catch (err) {
-      return aiError(c, err);
+      const known = commandError(err);
+      if (known) return c.json(known.body, known.status);
+      throw err;
     }
   })
 
@@ -139,7 +202,7 @@ export const aiRoutes = new Hono<AppEnv>()
    */
   .post("/command/stream", zValidator("json", VoiceCommandRequest), (c) => {
     const user = c.get("user");
-    const { transcript } = c.req.valid("json");
+    const { transcript, parentId } = c.req.valid("json");
     c.header("content-type", "application/x-ndjson; charset=utf-8");
     c.header("cache-control", "no-cache, no-transform");
     c.header("x-accel-buffering", "no");
@@ -149,22 +212,19 @@ export const aiRoutes = new Hono<AppEnv>()
       };
       // Writes are queued so lines stay in order even though progress callbacks are sync.
       let queue: Promise<void> = Promise.resolve();
-      const progress = (p: CommandProgress) => {
-        queue = queue.then(() => send({ type: "progress", ...p }));
+      const emit = (e: CommandStreamEvent) => {
+        queue = queue.then(() => send(e));
       };
       try {
-        progress({ stage: "reading" });
-        const proposal = await runCommand(user, transcript, progress);
+        emit({ type: "progress", stage: "reading" });
+        const proposal = await runCommand(user, transcript, parentId, emit);
         await queue;
         await send({ type: "result", proposal });
       } catch (err) {
         await queue;
-        if (err instanceof AiRefusalError) await send({ type: "error", status: 422, body: { error: "ai_refused", detail: err.message } });
-        else if (err instanceof AiParseError) await send({ type: "error", status: 502, body: { error: "ai_unparseable", detail: err.message } });
-        else {
-          console.error(err);
-          await send({ type: "error", status: 500, body: { error: "internal_error" } });
-        }
+        const known = commandError(err);
+        if (!known) console.error(err);
+        await send({ type: "error", ...(known ?? { status: 500, body: { error: "internal_error" } }) });
       }
     });
   })

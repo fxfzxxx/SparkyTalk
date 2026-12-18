@@ -1,6 +1,7 @@
 import type { Geofence, GeoPoint, ProposedAction } from "@sparkytalk/shared";
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   date,
   doublePrecision,
   index,
@@ -38,7 +39,13 @@ export const visitTypeEnum = pgEnum("visit_type", [
   "manual_checkout",
 ]);
 export const proposalKindEnum = pgEnum("proposal_kind", ["command", "blueprint"]);
-export const proposalStatusEnum = pgEnum("proposal_status", ["pending", "confirmed", "rejected"]);
+export const proposalStatusEnum = pgEnum("proposal_status", [
+  "pending",
+  "confirmed",
+  "rejected",
+  /** Replaced by a follow-up in the same conversation. */
+  "superseded",
+]);
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -263,6 +270,8 @@ export const aiProposals = pgTable("ai_proposals", {
   promptVersion: text("prompt_version").notNull(),
   model: text("model").notNull(),
   status: proposalStatusEnum("status").notNull().default("pending"),
+  /** Previous turn of the same conversation; the AI sees the whole chain. */
+  parentId: uuid("parent_id").references((): AnyPgColumn => aiProposals.id),
   resolvedAt: timestamp("resolved_at", { withTimezone: true }),
   createdAt: createdAt(),
 });
