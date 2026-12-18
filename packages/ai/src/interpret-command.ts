@@ -1,6 +1,8 @@
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import {
   CommandInterpretation,
+  progressFromPartial,
+  type CommandProgress,
   type Employee,
   type LocalDate,
   type Site,
@@ -42,12 +44,15 @@ export interface InterpretResult {
 export async function interpretCommand(
   transcript: string,
   ctx: CommandContext,
+  /** Called as the model moves from thinking to writing, and as the answer grows. */
+  onProgress?: (progress: CommandProgress) => void,
 ): Promise<InterpretResult> {
   // Tunable without a code change: set AI_COMMAND_EFFORT (low/medium/high) on the API service.
   const effort = effortFromEnv("AI_COMMAND_EFFORT", "medium");
   const refs = buildCommandRefs(ctx);
   const started = performance.now();
-  const response = await getClient().beta.messages.parse({
+  // Streamed so the user sees progress; the result is the same as a plain call.
+  const stream = getClient().beta.messages.stream({
     model: MODEL,
     max_tokens: 16000,
     betas: [FALLBACK_BETA],
@@ -62,6 +67,29 @@ export async function interpretCommand(
     ],
   });
 
+  if (onProgress) {
+    onProgress({ stage: "thinking" });
+    let text = "";
+    let last = "";
+    stream.on("streamEvent", (event) => {
+      if (event.type === "content_block_start" && event.content_block.type === "thinking") {
+        // A refusal fallback restarts the answer on another model: go back to "thinking".
+        text = "";
+      } else if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+        text += event.delta.text;
+      } else {
+        return;
+      }
+      const progress: CommandProgress = text ? progressFromPartial(text) : { stage: "thinking" };
+      const key = JSON.stringify(progress);
+      if (key !== last) {
+        last = key;
+        onProgress(progress);
+      }
+    });
+  }
+
+  const response = await stream.finalMessage();
   if (response.stop_reason === "refusal") {
     throw new AiRefusalError(response.stop_details?.category ?? null);
   }

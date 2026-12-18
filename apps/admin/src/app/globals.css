@@ -104,3 +104,19 @@ button:disabled { opacity: 0.5; cursor: default; }
 button.link { background: none; color: var(--muted); padding: 0 6px; margin: 0; }
 button.link:hover { color: var(--danger); }
 .notes { font-size: 13px; }
+
+/* Live progress while the AI works (CommandBox). */
+.wait { margin-top: 12px; padding: 12px; border-radius: 8px; border: 1px solid var(--border); }
+.wait ol { list-style: none; margin: 0 0 8px; padding: 0; display: flex; gap: 16px; flex-wrap: wrap; }
+.wait li { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; }
+.wait li.done { color: var(--text); }
+.wait li.active { color: var(--accent); font-weight: 600; }
+.wait .now { margin: 0; display: flex; justify-content: space-between; gap: 12px; }
+.wait .elapsed { color: var(--muted); font-variant-numeric: tabular-nums; }
+.spinner {
+  width: 12px; height: 12px; border-radius: 50%;
+  border: 2px solid currentColor; border-right-color: transparent;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }

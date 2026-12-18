@@ -14,6 +14,7 @@ import type {
 } from "./schemas/domain";
 import type { BlueprintExtraction, CommandInterpretation, ProposedAction } from "./schemas/ai";
 import type { LocalDate } from "./dates";
+import type { CommandProgress } from "./progress";
 import type { Role, ScheduleEntryStatus, SiteVisitEventType, Stage } from "./enums";
 
 export interface PlanRow {
@@ -72,9 +73,19 @@ export interface ApiClientOptions {
   getToken: () => string | null;
   /** Called when the API answers 401 to a signed-in request (session expired or revoked). */
   onUnauthorized?: () => void;
+  /**
+   * fetch to use for streamed answers. React Native's global fetch can't read a body
+   * as it arrives (the progress would only show at the end): pass expo/fetch there.
+   */
+  streamingFetch?: typeof fetch;
 }
 
-export function createApiClient({ baseUrl, getToken, onUnauthorized }: ApiClientOptions) {
+export function createApiClient({
+  baseUrl,
+  getToken,
+  onUnauthorized,
+  streamingFetch,
+}: ApiClientOptions) {
   async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const headers = new Headers(init.headers);
     const token = getToken();
@@ -86,6 +97,64 @@ export function createApiClient({ baseUrl, getToken, onUnauthorized }: ApiClient
     if (!res.ok) throw new ApiError(res.status, body);
     return body as T;
   }
+  /**
+   * POST that answers with JSON lines (see /v1/ai/command/stream): calls onProgress for each
+   * progress line and resolves with the result. Without a readable body it still works,
+   * with the progress arriving all at once at the end.
+   */
+  async function streamLines<T>(
+    path: string,
+    data: unknown,
+    onProgress: (p: CommandProgress) => void,
+  ): Promise<T> {
+    const headers = new Headers({ "content-type": "application/json" });
+    const token = getToken();
+    if (token) headers.set("authorization", `Bearer ${token}`);
+    const res = await (streamingFetch ?? fetch)(`${baseUrl.replace(/\/$/, "")}${path}`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) {
+      const body: unknown = await res.json().catch(() => null);
+      if (res.status === 401 && token) onUnauthorized?.();
+      throw new ApiError(res.status, body);
+    }
+
+    let result: T | undefined;
+    const handle = (line: string) => {
+      if (!line.trim()) return;
+      const msg = JSON.parse(line) as
+        | ({ type: "progress" } & CommandProgress)
+        | { type: "result"; proposal: T }
+        | { type: "error"; status: number; body: unknown };
+      if (msg.type === "progress") {
+        const { type: _type, ...progress } = msg;
+        onProgress(progress as CommandProgress);
+      } else if (msg.type === "result") result = msg.proposal;
+      else throw new ApiError(msg.status, msg.body);
+    };
+
+    const reader = res.body?.getReader();
+    if (reader) {
+      const decoder = new TextDecoder();
+      let buffered = "";
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffered += decoder.decode(value, { stream: true });
+        const lines = buffered.split("\n");
+        buffered = lines.pop() ?? "";
+        lines.forEach(handle);
+      }
+      handle(buffered + decoder.decode());
+    } else {
+      (await res.text()).split("\n").forEach(handle);
+    }
+    if (result === undefined) throw new ApiError(502, { error: "stream_ended_without_result" });
+    return result;
+  }
+
   const post = <T>(path: string, data: unknown) =>
     request<T>(path, { method: "POST", body: JSON.stringify(data) });
 
@@ -113,6 +182,9 @@ export function createApiClient({ baseUrl, getToken, onUnauthorized }: ApiClient
       request<{ date: LocalDate; plan: PlanRow[] }>(`/v1/schedule/me${date ? `?date=${date}` : ""}`),
     recordVisit: (input: SiteVisitEventInput) => post("/v1/visits", input),
     command: (transcript: string) => post<CommandProposal>("/v1/ai/command", { transcript }),
+    /** Like command, with live progress for the waiting screen. */
+    commandWithProgress: (transcript: string, onProgress: (p: CommandProgress) => void) =>
+      streamLines<CommandProposal>("/v1/ai/command/stream", { transcript }, onProgress),
     uploadBlueprint: (file: Blob, filename: string) => {
       const form = new FormData();
       form.append("file", file, filename);

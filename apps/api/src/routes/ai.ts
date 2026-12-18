@@ -12,10 +12,13 @@ import {
   ProposedAction,
   VoiceCommandRequest,
   nzDate,
+  type CommandProgress,
+  type CommandProposal,
   type Site,
 } from "@sparkytalk/shared";
 import { and, eq } from "drizzle-orm";
 import { Hono, type Context } from "hono";
+import { stream } from "hono/streaming";
 import { z } from "zod";
 import { db } from "../db/client";
 import { aiProposals, employees, scheduleEntries } from "../db/schema";
@@ -81,6 +84,37 @@ function aiError(c: Context<AppEnv>, err: unknown) {
   throw err;
 }
 
+/** Interpret a command, store the proposal, and return what the confirmation card shows. */
+async function runCommand(
+  user: AuthUser,
+  transcript: string,
+  onProgress?: (p: CommandProgress) => void,
+): Promise<CommandProposal> {
+  const { ctx, known } = await loadContext(user);
+  const result = await interpretCommand(transcript, ctx, onProgress);
+  logAiCall("command", result.model, result.stats);
+
+  const [proposal] = await db
+    .insert(aiProposals)
+    .values({
+      companyId: user.companyId,
+      createdBy: user.id,
+      kind: "command",
+      input: transcript,
+      output: result.interpretation,
+      promptVersion: result.promptVersion,
+      model: result.model,
+    })
+    .returning({ id: aiProposals.id });
+
+  return {
+    proposalId: proposal!.id,
+    ...result.interpretation,
+    // Shown on the confirmation card so the user can fix references before confirming.
+    issues: validateActions(result.interpretation.actions, user, known),
+  };
+}
+
 const ConfirmBody = z.union([
   z.object({ actions: z.array(ProposedAction).optional() }),
   z.object({ site: CreateSiteInput }),
@@ -91,34 +125,47 @@ export const aiRoutes = new Hono<AppEnv>()
   .post("/command", zValidator("json", VoiceCommandRequest), async (c) => {
     const user = c.get("user");
     const { transcript } = c.req.valid("json");
-    const { ctx, known } = await loadContext(user);
-
-    let result;
     try {
-      result = await interpretCommand(transcript, ctx);
+      return c.json(await runCommand(user, transcript));
     } catch (err) {
       return aiError(c, err);
     }
-    logAiCall("command", result.model, result.stats);
+  })
 
-    const [proposal] = await db
-      .insert(aiProposals)
-      .values({
-        companyId: user.companyId,
-        createdBy: user.id,
-        kind: "command",
-        input: transcript,
-        output: result.interpretation,
-        promptVersion: result.promptVersion,
-        model: result.model,
-      })
-      .returning({ id: aiProposals.id });
-
-    return c.json({
-      proposalId: proposal!.id,
-      ...result.interpretation,
-      // Shown on the confirmation card so the user can fix references before confirming.
-      issues: validateActions(result.interpretation.actions, user, known),
+  /**
+   * Same as /command, but answers with one JSON object per line while the user waits:
+   * `{type:"progress", ...CommandProgress}` as steps happen, then `{type:"result", proposal}`
+   * or `{type:"error", status, body}`. The HTTP status is 200 once the stream has started.
+   */
+  .post("/command/stream", zValidator("json", VoiceCommandRequest), (c) => {
+    const user = c.get("user");
+    const { transcript } = c.req.valid("json");
+    c.header("content-type", "application/x-ndjson; charset=utf-8");
+    c.header("cache-control", "no-cache, no-transform");
+    c.header("x-accel-buffering", "no");
+    return stream(c, async (out) => {
+      const send = async (line: object) => {
+        await out.write(`${JSON.stringify(line)}\n`);
+      };
+      // Writes are queued so lines stay in order even though progress callbacks are sync.
+      let queue: Promise<void> = Promise.resolve();
+      const progress = (p: CommandProgress) => {
+        queue = queue.then(() => send({ type: "progress", ...p }));
+      };
+      try {
+        progress({ stage: "reading" });
+        const proposal = await runCommand(user, transcript, progress);
+        await queue;
+        await send({ type: "result", proposal });
+      } catch (err) {
+        await queue;
+        if (err instanceof AiRefusalError) await send({ type: "error", status: 422, body: { error: "ai_refused", detail: err.message } });
+        else if (err instanceof AiParseError) await send({ type: "error", status: 502, body: { error: "ai_unparseable", detail: err.message } });
+        else {
+          console.error(err);
+          await send({ type: "error", status: 500, body: { error: "internal_error" } });
+        }
+      }
     });
   })
 
