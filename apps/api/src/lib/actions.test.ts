@@ -36,12 +36,12 @@ describe("validateActions", () => {
   it("rejects unresolved references", () => {
     const action = { ...createJob, assignees: [{ id: null, spoken: "小李" }] };
     expect(validateActions([action], boss, known)).toEqual([
-      { index: 0, problem: 'unknown employee "小李"' },
+      { index: 0, problem: '没确定是哪位员工：「小李」' },
     ]);
   });
 
   it("does not let workers create jobs", () => {
-    expect(validateActions([createJob], worker, known)[0]?.problem).toMatch(/owners\/admins/);
+    expect(validateActions([createJob], worker, known)[0]?.problem).toMatch(/只有老板或办公室/);
   });
 
   it("lets workers move only themselves", () => {
@@ -69,7 +69,7 @@ describe("validateActions", () => {
       note: null,
     };
     expect(validateActions([report], worker, known)).toEqual([
-      { index: 0, problem: 'unknown room "Kitchen"' },
+      { index: 0, problem: '没找到房间「Kitchen」' },
     ]);
   });
 
@@ -84,7 +84,7 @@ describe("validateActions", () => {
     expect(validateActions([report("i-mains", "主线缆")], worker, known)).toEqual([]);
     expect(validateActions([report(null, "EV 充电桩")], worker, known)).toEqual([]);
     expect(validateActions([report("i-board", "配电箱")], worker, known)).toEqual([
-      { index: 0, problem: 'unknown work item "配电箱"' },
+      { index: 0, problem: '没找到工作项「配电箱」' },
     ]);
   });
 });

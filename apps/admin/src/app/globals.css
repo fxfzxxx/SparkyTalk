@@ -115,7 +115,8 @@ button.link:hover { color: var(--danger); }
 .proposal.faded { opacity: 0.55; }
 .proposal .state { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
 .proposal .stats { margin: 6px 0; color: var(--muted); font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-.proposal .hint { color: var(--muted); font-size: 13px; align-self: center; }
+.proposal .row { justify-content: flex-start; }
+.proposal .hint { color: var(--muted); font-size: 13px; margin-left: auto; }
 .options { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 button.option {
   background: var(--surface); color: var(--accent); border: 1px solid var(--accent);

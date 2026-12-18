@@ -44,44 +44,44 @@ export function validateActions(
       case "clarify":
         return; // informational only; skipped on apply
       case "create_job":
-        if (!isManager(user)) add(i, "only owners/admins can create jobs");
-        if (!siteKnown(action.site.id)) add(i, `unknown site "${action.site.spoken}"`);
+        if (!isManager(user)) add(i, "只有老板或办公室可以新建工作");
+        if (!siteKnown(action.site.id)) add(i, `没找到工地「${action.site.spoken}」`);
         for (const a of action.assignees) {
-          if (!employeeKnown(a.id)) add(i, `unknown employee "${a.spoken}"`);
+          if (!employeeKnown(a.id)) add(i, `没确定是哪位员工：「${a.spoken}」`);
         }
         if (action.assignees.length > 0 && !(action.date && isLocalDate(action.date))) {
-          add(i, "a date is required to schedule assignees");
+          add(i, "安排人员需要日期");
         }
         return;
       case "change_schedule":
         if (!employeeKnown(action.employee.id)) {
-          add(i, `unknown employee "${action.employee.spoken}"`);
+          add(i, `没确定是哪位员工：「${action.employee.spoken}」`);
         } else if (!isManager(user) && action.employee.id !== user.id) {
-          add(i, "workers can only change their own schedule");
+          add(i, "工人只能改自己的安排");
         }
-        if (!siteKnown(action.toSite.id)) add(i, `unknown site "${action.toSite.spoken}"`);
+        if (!siteKnown(action.toSite.id)) add(i, `没找到工地「${action.toSite.spoken}」`);
         if (action.fromSite?.id && !siteKnown(action.fromSite.id)) {
-          add(i, `unknown site "${action.fromSite.spoken}"`);
+          add(i, `没找到工地「${action.fromSite.spoken}」`);
         }
-        if (!isLocalDate(action.date)) add(i, "invalid date");
+        if (!isLocalDate(action.date)) add(i, "日期无效");
         return;
       case "report_progress": {
         const siteRooms = action.site.id ? known.roomsBySite.get(action.site.id) : undefined;
         if (!siteRooms) {
-          add(i, `unknown site "${action.site.spoken}"`);
+          add(i, `没找到工地「${action.site.spoken}」`);
           return;
         }
         for (const u of action.updates) {
-          if (!u.roomId || !siteRooms.has(u.roomId)) add(i, `unknown room "${u.roomSpoken}"`);
-          if (u.remainingDays !== null && u.remainingDays < 0) add(i, "negative remaining days");
+          if (!u.roomId || !siteRooms.has(u.roomId)) add(i, `没找到房间「${u.roomSpoken}」`);
+          if (u.remainingDays !== null && u.remainingDays < 0) add(i, "剩余天数不能为负");
         }
         const siteItemIds = known.itemsBySite.get(action.site.id!) ?? new Set<string>();
         for (const item of action.items) {
           if (item.itemId !== null && !siteItemIds.has(item.itemId)) {
-            add(i, `unknown work item "${item.name}"`);
+            add(i, `没找到工作项「${item.name}」`);
           }
-          if (item.itemId === null && !item.name.trim()) add(i, "new work item needs a name");
-          if (item.remainingDays !== null && item.remainingDays < 0) add(i, "negative remaining days");
+          if (item.itemId === null && !item.name.trim()) add(i, "新工作项需要名称");
+          if (item.remainingDays !== null && item.remainingDays < 0) add(i, "剩余天数不能为负");
         }
         return;
       }
