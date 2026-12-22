@@ -42,7 +42,7 @@ function knownEntities(employeeIds: string[], sites: Site[]): KnownEntities {
 
 async function loadContext(user: AuthUser) {
   const today = nzDate();
-  const [staff, sites, todaysPlan] = await Promise.all([
+  const [staff, allSites, todaysPlan] = await Promise.all([
     db
       .select({
         id: employees.id,
@@ -51,7 +51,7 @@ async function loadContext(user: AuthUser) {
         role: employees.role,
       })
       .from(employees)
-      .where(eq(employees.companyId, user.companyId)),
+      .where(and(eq(employees.companyId, user.companyId), eq(employees.active, true))),
     loadSites(db, user.companyId),
     db
       .select({ siteId: scheduleEntries.siteId })
@@ -65,6 +65,7 @@ async function loadContext(user: AuthUser) {
         ),
       ),
   ]);
+  const sites = allSites.filter((s) => !s.archived);
   const ctx: CommandContext = {
     today,
     speaker: { id: user.id, name: user.name, role: user.role },

@@ -27,9 +27,14 @@
 7. 打开后台，用 `admin` / `admin` 登录。已有旧数据库（用户名 worker1）的话：`pnpm --filter @sparkytalk/api user:set-login admin admin` 和 `... user:set-login worker1 job job`。
 
 端口冲突：admin 默认 3000，被占用时在 `apps/admin` 下跑 `pnpm exec next dev --port 3002`，并把该地址加进 `apps/api/.env` 的 `CORS_ORIGINS`。5432 被本机 Postgres 占用时，改 `DATABASE_URL` 的端口，`db:start` 会跟着用。
-- 已实现：员工/工地（含楼层房间、位置来源、围栏）、派工计划、计划变更日志、到场/离场事件、房间×阶段进度、工地工作项 + 备注、AI 提议（语音文字指令、蓝图解析）→ 确认后落库。后台「工地」页显示进度矩阵、工作项（可增删）和备注。
+- 已实现：员工/工地（含楼层房间、位置来源、围栏）、派工计划、计划变更日志、到场/离场事件、房间×阶段进度、工地工作项 + 备注、AI 提议（语音文字指令、蓝图解析）→ 确认后落库。每个 AI 操作都有对应的手动操作。
+- 后台页面：今天（计划 vs 实际）、排班（周表，手动增删改）、工地（列表 + 详情页，进度可直接点改，可粘贴坐标定位）、员工（增改、停用、开通登录）。弹窗用 `components/Modal.tsx`，API 错误用 `lib/errors.ts` 转成中文。
+- 排班有时段 `day/am/pm`：半天改派只动那半天，另一半保留（`apps/api/src/lib/schedule.ts`）。改人/工地/日期/时段会把旧记录标为 `moved` 并新建一条，写 `schedule_changes`。
+- 员工用 `active`、工地用 `archived` 软停用，不删历史；停用/归档的不进 AI 上下文，也不能排班。
+- API 测试 `apps/api/src/app.test.ts` 用 PGlite 跑真实迁移，新接口都要在这里加公司隔离用例。
 - AI：`packages/ai`，模型常量在 `client.ts`；用 structured outputs（zod schema 在 `packages/shared/src/schemas/ai.ts`）；prompt 带版本号，所有输入输出存 `ai_proposals` 表。
 - 手机端：Expo Router，页面在 `apps/mobile/src/app/`（今天 / 说话 / 我）；地理围栏在 `src/lib/geofence.ts`，需 dev build，Expo Go 不支持。改 Expo 相关代码前先读 `apps/mobile/AGENTS.md`。
+- 产品路线（2026-12 定）：① 后台能完整手动操作（已完成）→ ② 手机端完整：工地详情、改进度、离场打卡、离线队列、老板首页 → ③ 开票 + 催收 → ④ 打磨：语音录音、推送、中英文、新用户引导。AI 报价、收据识别、Xero 之后再做。
 - 待做：正式 Auth（手机号验证码、邀请）、语音录音 + STT（目前只能输入文字）、离线队列、推送通知、确认卡片上直接修正未匹配的人/工地。
 
 ## 技术栈与部署

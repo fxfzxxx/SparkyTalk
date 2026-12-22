@@ -37,6 +37,22 @@ export type LocationSource = z.infer<typeof LocationSource>;
 export const ScheduleEntryStatus = z.enum(["planned", "cancelled", "moved"]);
 export type ScheduleEntryStatus = z.infer<typeof ScheduleEntryStatus>;
 
+/** Which part of the day a schedule entry covers. */
+export const SchedulePeriod = z.enum(["day", "am", "pm"]);
+export type SchedulePeriod = z.infer<typeof SchedulePeriod>;
+
+export const PERIOD_LABELS: Record<SchedulePeriod, { zh: string; en: string }> = {
+  day: { zh: "全天", en: "All day" },
+  am: { zh: "上午", en: "Morning" },
+  pm: { zh: "下午", en: "Afternoon" },
+};
+
+export const ROLE_LABELS: Record<Role, { zh: string; en: string }> = {
+  owner: { zh: "老板", en: "Owner" },
+  admin: { zh: "办公室", en: "Office" },
+  worker: { zh: "工人", en: "Worker" },
+};
+
 export const SiteVisitEventType = z.enum(["enter", "exit", "manual_checkin", "manual_checkout"]);
 export type SiteVisitEventType = z.infer<typeof SiteVisitEventType>;
 

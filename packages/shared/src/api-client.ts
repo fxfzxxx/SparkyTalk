@@ -4,22 +4,31 @@
  */
 import type {
   AddSiteItemInput,
+  CreateEmployeeInput,
+  CreateScheduleInput,
   CreateSiteInput,
   Employee,
+  SetLoginInput,
+  SetRoomProgressInput,
+  SetSiteItemStatusInput,
   SetSiteLocationInput,
   Site,
   SiteItem,
   SiteProgress,
   SiteVisitEventInput,
+  UpdateEmployeeInput,
+  UpdateScheduleInput,
+  UpdateSiteInput,
 } from "./schemas/domain";
 import type { BlueprintExtraction, CommandInterpretation, ProposedAction } from "./schemas/ai";
 import type { LocalDate } from "./dates";
 import type { CommandStats, CommandStreamEvent } from "./progress";
-import type { Role, ScheduleEntryStatus, SiteVisitEventType, Stage } from "./enums";
+import type { Role, SchedulePeriod, ScheduleEntryStatus, SiteVisitEventType, Stage } from "./enums";
 
 export interface PlanRow {
   id: string;
   date: LocalDate;
+  period: SchedulePeriod;
   status: ScheduleEntryStatus;
   notes: string | null;
   employeeId: string;
@@ -33,8 +42,16 @@ export interface PlanRow {
   siteGeofence: Site["geofence"];
 }
 
+/** Employee as listed by the API. */
+export interface EmployeeRow extends Employee {
+  active: boolean;
+  /** Login name, only sent to owners/admins; null when the employee can't sign in. */
+  username?: string | null;
+}
+
 export interface VisitRow {
   employeeId: string;
+  employeeName: string;
   siteId: string;
   siteName: string;
   type: SiteVisitEventType;
@@ -158,26 +175,49 @@ export function createApiClient({
   const post = <T>(path: string, data: unknown) =>
     request<T>(path, { method: "POST", body: JSON.stringify(data) });
 
+  const put = <T>(path: string, data: unknown) =>
+    request<T>(path, { method: "PUT", body: JSON.stringify(data) });
+  const patch = <T>(path: string, data: unknown) =>
+    request<T>(path, { method: "PATCH", body: JSON.stringify(data) });
+
   return {
     /** Wrong username or password → ApiError 401; too many attempts → 429. */
     login: (username: string, password: string) =>
       post<{ token: string; user: Me }>("/auth/login", { username, password }),
     logout: () => post<{ ok: true }>("/auth/logout", {}),
     me: () => request<Me>("/v1/me"),
-    employees: () => request<Employee[]>("/v1/employees"),
+    employees: () => request<EmployeeRow[]>("/v1/employees"),
+    createEmployee: (input: CreateEmployeeInput) => post<{ id: string }>("/v1/employees", input),
+    updateEmployee: (id: string, input: UpdateEmployeeInput) => patch(`/v1/employees/${id}`, input),
+    /** Give an employee a login or change it; signs them out everywhere else. */
+    setEmployeeLogin: (id: string, input: SetLoginInput) => put(`/v1/employees/${id}/login`, input),
     sites: () => request<Site[]>("/v1/sites"),
     createSite: (input: CreateSiteInput) => post<{ id: string }>("/v1/sites", input),
+    updateSite: (siteId: string, input: UpdateSiteInput) => patch(`/v1/sites/${siteId}`, input),
     setSiteLocation: (siteId: string, input: SetSiteLocationInput) =>
-      request(`/v1/sites/${siteId}/location`, { method: "PUT", body: JSON.stringify(input) }),
+      put(`/v1/sites/${siteId}/location`, input),
     siteProgress: (siteId: string) => request<SiteProgress>(`/v1/sites/${siteId}/progress`),
+    setRoomProgress: (siteId: string, input: SetRoomProgressInput) =>
+      put(`/v1/sites/${siteId}/progress`, input),
+    addSiteNote: (siteId: string, note: string) => post(`/v1/sites/${siteId}/notes`, { note }),
     addSiteItem: (siteId: string, input: AddSiteItemInput) =>
       post<SiteItem>(`/v1/sites/${siteId}/items`, input),
+    setSiteItemStatus: (siteId: string, itemId: string, input: SetSiteItemStatusInput) =>
+      patch(`/v1/sites/${siteId}/items/${itemId}`, input),
     deleteSiteItem: (siteId: string, itemId: string) =>
       request(`/v1/sites/${siteId}/items/${itemId}`, { method: "DELETE" }),
     board: (date?: LocalDate) =>
       request<{ date: LocalDate; plan: PlanRow[]; visits: VisitRow[] }>(
         `/v1/schedule${date ? `?date=${date}` : ""}`,
       ),
+    /** Planned entries between two dates (inclusive), optionally for one site. */
+    scheduleRange: (from: LocalDate, to: LocalDate, siteId?: string) =>
+      request<{ plan: PlanRow[] }>(
+        `/v1/schedule/range?from=${from}&to=${to}${siteId ? `&siteId=${siteId}` : ""}`,
+      ),
+    createSchedule: (input: CreateScheduleInput) => post<{ created: number }>("/v1/schedule", input),
+    updateSchedule: (id: string, input: UpdateScheduleInput) => put(`/v1/schedule/${id}`, input),
+    cancelSchedule: (id: string) => request(`/v1/schedule/${id}`, { method: "DELETE" }),
     mySchedule: (date?: LocalDate) =>
       request<{ date: LocalDate; plan: PlanRow[] }>(`/v1/schedule/me${date ? `?date=${date}` : ""}`),
     recordVisit: (input: SiteVisitEventInput) => post("/v1/visits", input),

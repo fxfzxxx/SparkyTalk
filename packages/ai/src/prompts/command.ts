@@ -2,7 +2,7 @@
  * Versioned so logged inputs/outputs can be tied to the prompt that produced them.
  * Bump when changing the text.
  */
-export const COMMAND_PROMPT_VERSION = "command-v5";
+export const COMMAND_PROMPT_VERSION = "command-v6";
 
 // Kept free of dates/ids so it stays byte-stable and cacheable.
 export const COMMAND_SYSTEM_PROMPT = `You interpret spoken instructions for SparkyTalk, a job management app used by small electrical contracting businesses in New Zealand. Speakers are business owners and electricians. They often mix Chinese and English in one sentence and use trade slang.
@@ -23,6 +23,8 @@ Entity matching:
 - If the speaker does not name a site (common in progress reports), use the site they are scheduled at today when there is exactly one; otherwise set id to null. In that case set "spoken" to the site's name from the list, never a placeholder such as "(未提及工地)".
 
 Dates: resolve relative dates ("明天", "tomorrow", "下周一", "Friday") against today's date in New Zealand, given in the context. Output dates as YYYY-MM-DD.
+
+Period: "am" for the morning (上午/早上/before lunch), "pm" for the afternoon (下午/after lunch), otherwise "day". For change_schedule it is the part of the day that changes; the app keeps the rest of that day's plan, so "小张下午别去151了，去22 Smith St" is one change_schedule with period "pm". Keep an exact time ("两点以后") in timeNote (change_schedule) or notes (create_job) as well.
 
 Stages (use these values): prewire = 打洞/布管/drilling/pre-wire; rough_in = 拉线/cabling/rough-in; fit_off = 装面板/fit-off/fit out; testing = 测试; certification = CoC/ESC/证书.
 

@@ -3,36 +3,16 @@
 import { useState } from "react";
 import type { BlueprintProposal } from "@sparkytalk/shared";
 import { api } from "@/lib/api";
-
-/** Level/rooms edited as text: one level per line, "Ground: Kitchen, Lounge, Bed 1". */
-function levelsToText(levels: BlueprintProposal["levels"]) {
-  return levels.map((l) => `${l.name}: ${l.rooms.join(", ")}`).join("\n");
-}
-
-function textToLevels(text: string) {
-  return text
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const [name = "", rooms = ""] = line.split(/:(.*)/s);
-      return {
-        name: name.trim(),
-        rooms: rooms
-          .split(",")
-          .map((r) => r.trim())
-          .filter(Boolean),
-      };
-    })
-    .filter((l) => l.name);
-}
+import { errorText } from "@/lib/errors";
+import { StructureEditor, cleanLevels, type DraftLevel } from "./StructureEditor";
 
 /** Drop a plan PDF → AI extraction → owner reviews/edits → site created. */
 export function BlueprintUpload({ onCreated }: { onCreated: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [proposal, setProposal] = useState<BlueprintProposal | null>(null);
-  const [form, setForm] = useState({ displayName: "", address: "", legal: "", area: "", levels: "" });
+  const [form, setForm] = useState({ displayName: "", address: "", legal: "", area: "" });
+  const [levels, setLevels] = useState<DraftLevel[]>([]);
 
   async function upload(file: File) {
     setBusy(true);
@@ -45,10 +25,10 @@ export function BlueprintUpload({ onCreated }: { onCreated: () => void }) {
         address: p.address ?? "",
         legal: p.legalDescription ?? "",
         area: p.floorAreaM2?.toString() ?? "",
-        levels: levelsToText(p.levels),
       });
+      setLevels(p.levels.map((l) => ({ name: l.name, rooms: l.rooms.map((name) => ({ name })) })));
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }
@@ -66,12 +46,12 @@ export function BlueprintUpload({ onCreated }: { onCreated: () => void }) {
         legalDescription: form.legal.trim() || null,
         aliases: [],
         floorAreaM2: form.area.trim() && Number.isFinite(area) ? area : null,
-        levels: textToLevels(form.levels),
+        levels: cleanLevels(levels).map((l) => ({ name: l.name, rooms: l.rooms.map((r) => r.name) })),
       });
       setProposal(null);
       onCreated();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }
@@ -119,14 +99,10 @@ export function BlueprintUpload({ onCreated }: { onCreated: () => void }) {
           {field("address", "正式地址（新分区可留空）")}
           {field("legal", "Lot / DP")}
           {field("area", "面积 m²（仅图纸上写明的）")}
-          <label>
-            楼层与房间（每行一层，格式 楼层: 房间, 房间）
-            <textarea
-              rows={6}
-              value={form.levels}
-              onChange={(e) => setForm({ ...form, levels: e.target.value })}
-            />
-          </label>
+          <div>
+            <span className="label">楼层与房间</span>
+            <StructureEditor value={levels} onChange={setLevels} />
+          </div>
           <div className="row">
             <button disabled={busy || !form.displayName.trim()} onClick={() => void confirm()}>
               确认建工地

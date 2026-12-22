@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { LocationSource, ProgressStatus, Role, Stage, SiteVisitEventType } from "../enums";
+import { LocationSource, ProgressStatus, Role, SchedulePeriod, Stage, SiteVisitEventType } from "../enums";
 
 const Id = z.string().uuid();
 const LocalDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "expected YYYY-MM-DD");
@@ -13,6 +13,37 @@ export const Employee = z.object({
   phone: z.string().nullable(),
 });
 export type Employee = z.infer<typeof Employee>;
+
+const Names = z.array(z.string().trim().min(1).max(100)).max(30);
+const OptionalText = z.string().trim().max(500).nullable();
+
+export const CreateEmployeeInput = z.object({
+  name: z.string().trim().min(1).max(100),
+  aliases: Names.default([]),
+  role: Role,
+  phone: OptionalText.default(null),
+});
+export type CreateEmployeeInput = z.input<typeof CreateEmployeeInput>;
+
+export const UpdateEmployeeInput = z.object({
+  name: z.string().trim().min(1).max(100).optional(),
+  aliases: Names.optional(),
+  role: Role.optional(),
+  phone: OptionalText.optional(),
+  /** false = left the company: can't sign in or be scheduled, history is kept. */
+  active: z.boolean().optional(),
+});
+export type UpdateEmployeeInput = z.infer<typeof UpdateEmployeeInput>;
+
+export const SetLoginInput = z.object({
+  username: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9._-]{3,30}$/),
+  password: z.string().min(8).max(200),
+});
+export type SetLoginInput = z.input<typeof SetLoginInput>;
 
 export const GeoPoint = z.object({ lat: z.number(), lng: z.number() });
 export type GeoPoint = z.infer<typeof GeoPoint>;
@@ -69,6 +100,8 @@ export const Site = z.object({
   geofence: Geofence.nullable(),
   locationSource: LocationSource.nullable(),
   floorAreaM2: z.number().nullable(),
+  /** Finished or lost: hidden from scheduling and AI matching, history is kept. */
+  archived: z.boolean(),
   levels: z.array(Level),
   items: z.array(SiteItem),
 });
@@ -85,6 +118,47 @@ export const CreateSiteInput = z.object({
     .default([]),
 });
 export type CreateSiteInput = z.infer<typeof CreateSiteInput>;
+
+export const UpdateSiteInput = z.object({
+  displayName: z.string().trim().min(1).max(200).optional(),
+  officialAddress: OptionalText.optional(),
+  legalDescription: OptionalText.optional(),
+  aliases: Names.optional(),
+  floorAreaM2: z.number().positive().nullable().optional(),
+  archived: z.boolean().optional(),
+  /**
+   * The whole new structure, in order. Levels/rooms with an id are kept (and renamed or moved),
+   * those without are added, and existing ones left out are deleted with their progress.
+   */
+  levels: z
+    .array(
+      z.object({
+        id: Id.optional(),
+        name: z.string().trim().min(1).max(100),
+        rooms: z.array(z.object({ id: Id.optional(), name: z.string().trim().min(1).max(100) })).max(200),
+      }),
+    )
+    .max(50)
+    .optional(),
+});
+export type UpdateSiteInput = z.infer<typeof UpdateSiteInput>;
+
+const RemainingDays = z.number().min(0).max(365).nullable().default(null);
+
+/** Set one or more matrix cells by hand. */
+export const SetRoomProgressInput = z.object({
+  updates: z
+    .array(z.object({ roomId: Id, stage: Stage, status: ProgressStatus, remainingDays: RemainingDays }))
+    .min(1)
+    .max(1000),
+});
+export type SetRoomProgressInput = z.input<typeof SetRoomProgressInput>;
+
+export const SetSiteItemStatusInput = z.object({ status: ProgressStatus, remainingDays: RemainingDays });
+export type SetSiteItemStatusInput = z.input<typeof SetSiteItemStatusInput>;
+
+export const AddSiteNoteInput = z.object({ note: z.string().trim().min(1).max(2000) });
+export type AddSiteNoteInput = z.infer<typeof AddSiteNoteInput>;
 
 export const AddSiteItemInput = z.object({
   name: z.string().trim().min(1),
@@ -124,6 +198,38 @@ export const ScheduleEntry = z.object({
   notes: z.string().nullable(),
 });
 export type ScheduleEntry = z.infer<typeof ScheduleEntry>;
+
+const CalendarDate = LocalDateSchema.refine(
+  (v) => {
+    const d = new Date(`${v}T00:00:00Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v);
+  },
+  "not a real date",
+);
+
+/** Schedule by hand: one entry per employee × date. */
+export const CreateScheduleInput = z.object({
+  employeeIds: z.array(Id).min(1).max(50),
+  dates: z.array(CalendarDate).min(1).max(31),
+  siteId: Id,
+  period: SchedulePeriod.default("day"),
+  stage: Stage.nullable().default(null),
+  /** What to do; defaults to the stage name. */
+  title: OptionalText.default(null),
+  notes: OptionalText.default(null),
+});
+export type CreateScheduleInput = z.input<typeof CreateScheduleInput>;
+
+export const UpdateScheduleInput = z.object({
+  employeeId: Id,
+  date: CalendarDate,
+  siteId: Id,
+  period: SchedulePeriod,
+  stage: Stage.nullable(),
+  title: OptionalText,
+  notes: OptionalText,
+});
+export type UpdateScheduleInput = z.infer<typeof UpdateScheduleInput>;
 
 /** The *actual*: a geofence or manual check-in/out event. */
 export const SiteVisitEventInput = z.object({

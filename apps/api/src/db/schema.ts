@@ -2,6 +2,7 @@ import type { Geofence, GeoPoint, ProposedAction } from "@sparkytalk/shared";
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
+  boolean,
   date,
   doublePrecision,
   index,
@@ -32,6 +33,7 @@ export const locationSourceEnum = pgEnum("location_source", [
   "learned",
 ]);
 export const scheduleStatusEnum = pgEnum("schedule_status", ["planned", "cancelled", "moved"]);
+export const schedulePeriodEnum = pgEnum("schedule_period", ["day", "am", "pm"]);
 export const visitTypeEnum = pgEnum("visit_type", [
   "enter",
   "exit",
@@ -73,6 +75,8 @@ export const employees = pgTable(
     aliases: text("aliases").array().notNull().default(sql`'{}'::text[]`),
     role: roleEnum("role").notNull(),
     phone: text("phone"),
+    /** false = left the company: no login, not schedulable, history kept. */
+    active: boolean("active").notNull().default(true),
     createdAt: createdAt(),
   },
   (t) => [index("employees_company_idx").on(t.companyId)],
@@ -106,6 +110,7 @@ export const sites = pgTable(
     geofence: jsonb("geofence").$type<Geofence>(),
     locationSource: locationSourceEnum("location_source"),
     floorAreaM2: doublePrecision("floor_area_m2"),
+    archived: boolean("archived").notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [index("sites_company_idx").on(t.companyId)],
@@ -158,6 +163,7 @@ export const scheduleEntries = pgTable(
       .notNull()
       .references(() => employees.id),
     date: date("date", { mode: "string" }).notNull(),
+    period: schedulePeriodEnum("period").notNull().default("day"),
     status: scheduleStatusEnum("status").notNull().default("planned"),
     notes: text("notes"),
     createdAt: createdAt(),

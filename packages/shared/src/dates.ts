@@ -27,6 +27,13 @@ export function addDays(date: LocalDate, days: number): LocalDate {
   return utc.toISOString().slice(0, 10);
 }
 
+/** Monday of the week containing `date`. */
+export function startOfWeek(date: LocalDate): LocalDate {
+  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
+  const day = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return addDays(date, -((day + 6) % 7));
+}
+
 /** Weekday name in English for a local date, e.g. "Tuesday". */
 export function weekday(date: LocalDate): string {
   const [y, m, d] = date.split("-").map(Number) as [number, number, number];

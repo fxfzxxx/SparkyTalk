@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, isLocalDate, nzDate, weekday } from "./dates";
+import { addDays, isLocalDate, nzDate, startOfWeek, weekday } from "./dates";
 
 describe("dates", () => {
   it("uses the New Zealand calendar date", () => {
@@ -11,6 +11,11 @@ describe("dates", () => {
   it("adds days across month boundaries", () => {
     expect(addDays("2026-09-30", 1)).toBe("2026-10-01");
     expect(addDays("2026-03-01", -1)).toBe("2026-02-28");
+  });
+
+  it("finds the Monday of a week", () => {
+    expect(startOfWeek("2026-09-28")).toBe("2026-09-28");
+    expect(startOfWeek("2026-10-04")).toBe("2026-09-28"); // Sunday
   });
 
   it("validates and names dates", () => {

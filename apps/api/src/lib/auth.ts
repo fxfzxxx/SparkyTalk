@@ -30,7 +30,7 @@ export async function login(
     .where(eq(employees.username, username.trim().toLowerCase()))
     .limit(1);
   // Hash anyway when the user is unknown, so timing doesn't reveal which usernames exist.
-  const ok = row?.passwordHash
+  const ok = row?.active && row.passwordHash
     ? await verifyPassword(password, row.passwordHash)
     : (await hashPassword(password), false);
   if (!row || !ok) return null;
@@ -59,7 +59,7 @@ export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
     })
     .from(sessions)
     .innerJoin(employees, eq(sessions.employeeId, employees.id))
-    .where(and(eq(sessions.tokenHash, hashToken(token)), gt(sessions.expiresAt, new Date())))
+    .where(and(eq(sessions.tokenHash, hashToken(token)), gt(sessions.expiresAt, new Date()), eq(employees.active, true)))
     .limit(1);
   if (!row) return c.json({ error: "unauthenticated" }, 401);
   const { sessionId, ...user } = row;

@@ -25,6 +25,7 @@ const createJob: ProposedAction = {
   stage: "rough_in",
   assignees: [{ id: "w1", spoken: "小张" }],
   date: "2026-09-30",
+  period: "day",
   notes: null,
 };
 
@@ -49,6 +50,7 @@ describe("validateActions", () => {
       type: "change_schedule",
       employee: { id: employeeId, spoken: "me" },
       date: "2026-09-30",
+      period: "day",
       fromSite: null,
       toSite: { id: "s2", spoken: "22 Smith St" },
       timeNote: "下午",

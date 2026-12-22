@@ -1,15 +1,33 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, type Me } from "@sparkytalk/shared";
 import { api, getToken, setToken } from "@/lib/api";
 
 type State = { status: "loading" } | { status: "signedOut" } | { status: "signedIn"; me: Me };
 
+const MeContext = createContext<Me | null>(null);
+
+/** The signed-in user; only for components inside AuthShell. */
+export function useMe(): Me {
+  const me = useContext(MeContext);
+  if (!me) throw new Error("useMe outside AuthShell");
+  return me;
+}
+
+const NAV = [
+  { href: "/", label: "今天" },
+  { href: "/schedule", label: "排班" },
+  { href: "/sites", label: "工地" },
+  { href: "/employees", label: "员工" },
+];
+
 /** Shows the login form until the user signs in, then the top bar and the page. */
 export function AuthShell({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>({ status: "loading" });
+  const pathname = usePathname();
 
   useEffect(() => {
     if (!getToken()) {
@@ -35,12 +53,19 @@ export function AuthShell({ children }: { children: ReactNode }) {
   };
 
   return (
-    <>
+    <MeContext value={me}>
       <header className="topbar">
         <strong>SparkyTalk</strong>
         <nav>
-          <Link href="/">今日看板</Link>
-          <Link href="/sites">工地</Link>
+          {me.role !== "worker" &&
+            NAV.map(({ href, label }) => {
+              const current = href === "/" ? pathname === "/" : pathname.startsWith(href);
+              return (
+                <Link key={href} href={href} aria-current={current ? "page" : undefined}>
+                  {label}
+                </Link>
+              );
+            })}
         </nav>
         <span className="user-menu">
           {me.name}
@@ -56,7 +81,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
           children
         )}
       </main>
-    </>
+    </MeContext>
   );
 }
 

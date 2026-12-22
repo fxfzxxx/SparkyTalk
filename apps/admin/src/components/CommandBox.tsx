@@ -14,6 +14,7 @@ import {
   type CommandProposal,
 } from "@sparkytalk/shared";
 import { api } from "@/lib/api";
+import { errorText } from "@/lib/errors";
 
 type Status = "pending" | "superseded" | "confirmed" | "rejected";
 
@@ -149,7 +150,7 @@ export function CommandBox({ onApplied }: { onApplied?: () => void }) {
       const proposal = await api.commandStream(transcript, (e) => setLive((s) => reduceLive(s ?? EMPTY_LIVE, e)), parentId);
       setThread((t) => t.map((turn, i) => (i === t.length - 1 ? { ...turn, proposal, status: "pending" } : turn)));
     } catch (err) {
-      const error = err instanceof Error ? err.message : String(err);
+      const error = errorText(err);
       setThread((t) =>
         t.map((turn, i) =>
           i === t.length - 1
@@ -175,7 +176,7 @@ export function CommandBox({ onApplied }: { onApplied?: () => void }) {
       setThread((t) => t.map((turn) => (turn.proposal === open ? { ...turn, status: kind === "confirm" ? "confirmed" : "rejected" } : turn)));
       if (kind === "confirm") onApplied?.();
     } catch (err) {
-      const error = err instanceof Error ? err.message : String(err);
+      const error = errorText(err);
       setThread((t) => t.map((turn) => (turn.proposal === open ? { ...turn, error } : turn)));
     } finally {
       setBusy(false);

@@ -62,7 +62,7 @@ importers:
         version: link:../../packages/shared
       drizzle-orm:
         specifier: ^0.45.3
-        version: 0.45.3(pg@8.23.0)(postgres@3.4.9)
+        version: 0.45.3(@electric-sql/pglite@0.6.4)(pg@8.23.0)(postgres@3.4.9)
       hono:
         specifier: ^4.13.10
         version: 4.13.10
@@ -73,6 +73,9 @@ importers:
         specifier: ^4.6.5
         version: 4.6.5
     devDependencies:
+      '@electric-sql/pglite':
+        specifier: ^0.6.4
+        version: 0.6.4
       '@types/node':
         specifier: ^22
         version: 22.20.4
@@ -620,6 +623,9 @@ packages:
   '@egjs/hammerjs@2.0.17':
     resolution: {integrity: sha512-XQsZgjm2EcVUiZQf11UBJQfmZeEmOW8DpI1gsFeln6w0ae0ii4dMQEQ0kjl6DspdWX1aGY1/loyXnP0JS06e/A==}
     engines: {node: '>=0.8.0'}
+
+  '@electric-sql/pglite@0.6.4':
+    resolution: {integrity: sha512-iRuBmkwJ0/vjJ9YQDJC1kk5s1eZI+hiNE9bvLXF7FaO0nvLyYc31l4sek+oDmBkBYz8rJp/XK6gg3SnTdNs0vQ==}
 
   '@embedded-postgres/darwin-arm64@18.4.0-beta.17':
     resolution: {integrity: sha512-Kg1ZMNFzkVIJs3g4V2UYEc5X005km9rGinxFBH8R1sOU2Rblvz4pt2Uf93Pu8Rk273Ue9HIdrbMPpgUqwjUi0Q==}
@@ -5226,6 +5232,8 @@ snapshots:
     dependencies:
       '@types/hammerjs': 2.0.46
 
+  '@electric-sql/pglite@0.6.4': {}
+
   '@embedded-postgres/darwin-arm64@18.4.0-beta.17':
     optional: true
 
@@ -7076,8 +7084,9 @@ snapshots:
       esbuild: 0.25.12
       tsx: 4.23.15
 
-  drizzle-orm@0.45.3(pg@8.23.0)(postgres@3.4.9):
+  drizzle-orm@0.45.3(@electric-sql/pglite@0.6.4)(pg@8.23.0)(postgres@3.4.9):
     optionalDependencies:
+      '@electric-sql/pglite': 0.6.4
       pg: 8.23.0
       postgres: 3.4.9
 

@@ -1,5 +1,5 @@
-import { DEFAULT_SITE_ITEMS, type CreateSiteInput, type Site } from "@sparkytalk/shared";
-import { asc, eq, inArray } from "drizzle-orm";
+import { DEFAULT_SITE_ITEMS, type CreateSiteInput, type Site, type UpdateSiteInput } from "@sparkytalk/shared";
+import { and, asc, eq, inArray, notInArray } from "drizzle-orm";
 import type { Db, Tx } from "../db/client";
 import { levels, rooms, siteItems, sites } from "../db/schema";
 
@@ -55,6 +55,7 @@ export async function loadSites(db: Db | Tx, companyId: string): Promise<Site[]>
     geofence: s.geofence,
     locationSource: s.locationSource,
     floorAreaM2: s.floorAreaM2,
+    archived: s.archived,
     levels: levelRows
       .filter((l) => l.siteId === s.id)
       .map((l) => ({
@@ -107,4 +108,71 @@ export async function createSite(tx: Tx, companyId: string, input: CreateSiteInp
     .insert(siteItems)
     .values(DEFAULT_SITE_ITEMS.map((item, i) => ({ siteId: site.id, ...item, sortOrder: i })));
   return site;
+}
+
+/** An id in the new structure doesn't belong to this site. */
+export class UnknownStructureError extends Error {}
+
+/** Replaces a site's levels and rooms, keeping the rows (and progress) of ids that remain. */
+export async function updateStructure(
+  tx: Tx,
+  siteId: string,
+  input: NonNullable<UpdateSiteInput["levels"]>,
+) {
+  const oldLevels = await tx.select({ id: levels.id }).from(levels).where(eq(levels.siteId, siteId));
+  const oldRooms = await tx
+    .select({ id: rooms.id })
+    .from(rooms)
+    .innerJoin(levels, eq(rooms.levelId, levels.id))
+    .where(eq(levels.siteId, siteId));
+  const levelIds = input.flatMap((l) => l.id ?? []);
+  const roomIds = input.flatMap((l) => l.rooms.flatMap((r) => r.id ?? []));
+  const known = new Set([...oldLevels, ...oldRooms].map((r) => r.id));
+  const used = [...levelIds, ...roomIds];
+  if (used.some((id) => !known.has(id)) || new Set(used).size !== used.length) {
+    throw new UnknownStructureError();
+  }
+
+  for (const [i, level] of input.entries()) {
+    let levelId = level.id;
+    if (levelId) {
+      const [row] = await tx
+        .update(levels)
+        .set({ name: level.name, sortOrder: i })
+        .where(and(eq(levels.id, levelId), eq(levels.siteId, siteId)))
+        .returning({ id: levels.id });
+      if (!row) throw new UnknownStructureError();
+    } else {
+      const [row] = await tx
+        .insert(levels)
+        .values({ siteId, name: level.name, sortOrder: i })
+        .returning({ id: levels.id });
+      levelId = row!.id;
+    }
+    for (const [j, room] of level.rooms.entries()) {
+      const values = { levelId, name: room.name, sortOrder: j };
+      if (room.id) {
+        const updated = await tx
+          .update(rooms)
+          .set(values)
+          .where(eq(rooms.id, room.id))
+          .returning({ id: rooms.id });
+        if (!updated.length) throw new UnknownStructureError();
+        roomIds.push(room.id);
+      } else {
+        const [row] = await tx.insert(rooms).values(values).returning({ id: rooms.id });
+        roomIds.push(row!.id);
+      }
+    }
+    levelIds.push(levelId);
+  }
+
+  // Rooms may have moved between levels above, so only now is it safe to delete what's left out.
+  const goneRooms = oldRooms.map((r) => r.id).filter((id) => !roomIds.includes(id));
+  if (goneRooms.length) await tx.delete(rooms).where(inArray(rooms.id, goneRooms));
+  await tx
+    .delete(levels)
+    .where(
+      and(eq(levels.siteId, siteId), levelIds.length ? notInArray(levels.id, levelIds) : undefined),
+    );
 }

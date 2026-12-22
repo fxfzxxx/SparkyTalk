@@ -6,7 +6,7 @@
  * required (use nullable for "unknown") and objects are closed.
  */
 import { z } from "zod";
-import { ProgressStatus, Stage } from "../enums";
+import { ProgressStatus, SchedulePeriod, Stage } from "../enums";
 
 /** A reference the model resolved (or failed to resolve) against known entities. */
 const EntityRef = z.object({
@@ -25,6 +25,7 @@ export const CreateJobAction = z.object({
   assignees: z.array(EntityRef),
   /** YYYY-MM-DD in Pacific/Auckland. */
   date: z.string().nullable(),
+  period: SchedulePeriod,
   notes: z.string().nullable(),
 });
 
@@ -35,6 +36,8 @@ export const ChangeScheduleAction = z.object({
   /** Site the worker was planned at, if mentioned. */
   fromSite: EntityRef.nullable(),
   toSite: EntityRef,
+  /** The part of the day that changes; the rest of that day's plan stays. */
+  period: SchedulePeriod,
   /** Free-text timing like "下午" / "after lunch". */
   timeNote: z.string().nullable(),
   reason: z.string().nullable(),

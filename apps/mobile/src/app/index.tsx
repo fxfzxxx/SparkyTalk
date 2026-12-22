@@ -1,4 +1,4 @@
-import { STAGE_LABELS, type PlanRow } from '@sparkytalk/shared';
+import { PERIOD_LABELS, type PlanRow } from '@sparkytalk/shared';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, RefreshControl, ScrollView, StyleSheet } from 'react-native';
@@ -80,7 +80,8 @@ export default function TodayScreen() {
             <ThemedView key={row.id} type="backgroundElement" style={styles.card}>
               <ThemedText type="smallBold">{row.siteName}</ThemedText>
               <ThemedText>
-                {row.stage ? STAGE_LABELS[row.stage].zh : row.jobTitle}
+                {row.period !== 'day' ? `${PERIOD_LABELS[row.period].zh} · ` : ''}
+                {row.jobTitle}
                 {row.notes ? ` · ${row.notes}` : ''}
               </ThemedText>
               {!row.siteLocation && (

@@ -25,6 +25,7 @@
     "zod": "^4.6.5"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@types/node": "^22",
     "drizzle-kit": "^0.31.11",
     "tsup": "^8.5.1",

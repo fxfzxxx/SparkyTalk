@@ -1,16 +1,30 @@
 import { zValidator } from "@hono/zod-validator";
 import {
   AddSiteItemInput,
+  AddSiteNoteInput,
   CreateSiteInput,
+  SetRoomProgressInput,
+  SetSiteItemStatusInput,
   SetSiteLocationInput,
+  UpdateSiteInput,
   type SiteProgress,
 } from "@sparkytalk/shared";
 import { and, desc, eq, inArray, isNull, max } from "drizzle-orm";
 import { Hono } from "hono";
+import { z } from "zod";
 import { db } from "../db/client";
 import { employees, levels, roomProgress, rooms, siteItems, siteNotes, sites } from "../db/schema";
 import { isManager, requireManager, type AppEnv } from "../lib/auth";
-import { createSite, loadSites } from "../lib/sites";
+import { idParam } from "../lib/http";
+import { UnknownStructureError, createSite, loadSites, updateStructure } from "../lib/sites";
+
+async function ownSite(id: string, companyId: string) {
+  const [site] = await db
+    .select({ id: sites.id })
+    .from(sites)
+    .where(and(eq(sites.id, id), eq(sites.companyId, companyId)));
+  return site;
+}
 
 export const siteRoutes = new Hono<AppEnv>()
   .get("/", async (c) => c.json(await loadSites(db, c.get("user").companyId)))
@@ -18,6 +32,23 @@ export const siteRoutes = new Hono<AppEnv>()
     const input = c.req.valid("json");
     const site = await db.transaction((tx) => createSite(tx, c.get("user").companyId, input));
     return c.json(site, 201);
+  })
+  .patch("/:id", requireManager, idParam, zValidator("json", UpdateSiteInput), async (c) => {
+    const { levels: structure, ...fields } = c.req.valid("json");
+    const site = await ownSite(c.req.valid("param").id, c.get("user").companyId);
+    if (!site) return c.json({ error: "not_found" }, 404);
+    try {
+      await db.transaction(async (tx) => {
+        if (Object.values(fields).some((v) => v !== undefined)) {
+          await tx.update(sites).set(fields).where(eq(sites.id, site.id));
+        }
+        if (structure) await updateStructure(tx, site.id, structure);
+      });
+    } catch (err) {
+      if (err instanceof UnknownStructureError) return c.json({ error: "unknown_room_or_level" }, 422);
+      throw err;
+    }
+    return c.json({ ok: true });
   })
   /**
    * Set or correct a site's location. Workers may call this too, for the
@@ -80,6 +111,71 @@ export const siteRoutes = new Hono<AppEnv>()
     };
     return c.json(progress);
   })
+  /** Tick off progress by hand; workers may do this too. */
+  .put("/:id/progress", idParam, zValidator("json", SetRoomProgressInput), async (c) => {
+    const user = c.get("user");
+    const { updates } = c.req.valid("json");
+    const site = await ownSite(c.req.valid("param").id, user.companyId);
+    if (!site) return c.json({ error: "not_found" }, 404);
+    const roomIds = [...new Set(updates.map((u) => u.roomId))];
+    const found = await db
+      .select({ id: rooms.id })
+      .from(rooms)
+      .innerJoin(levels, eq(rooms.levelId, levels.id))
+      .where(and(eq(levels.siteId, site.id), inArray(rooms.id, roomIds)));
+    if (found.length !== roomIds.length) return c.json({ error: "unknown_room_or_level" }, 422);
+    await db.transaction(async (tx) => {
+      for (const u of updates) {
+        const values = {
+          status: u.status,
+          remainingDays: u.status === "in_progress" ? u.remainingDays : null,
+          updatedBy: user.id,
+          updatedAt: new Date(),
+        };
+        await tx
+          .insert(roomProgress)
+          .values({ roomId: u.roomId, stage: u.stage, ...values })
+          .onConflictDoUpdate({ target: [roomProgress.roomId, roomProgress.stage], set: values });
+      }
+    });
+    return c.json({ ok: true });
+  })
+  .post("/:id/notes", idParam, zValidator("json", AddSiteNoteInput), async (c) => {
+    const user = c.get("user");
+    const site = await ownSite(c.req.valid("param").id, user.companyId);
+    if (!site) return c.json({ error: "not_found" }, 404);
+    await db.insert(siteNotes).values({
+      companyId: user.companyId,
+      siteId: site.id,
+      note: c.req.valid("json").note,
+      createdBy: user.id,
+    });
+    return c.json({ ok: true }, 201);
+  })
+  .patch(
+    "/:id/items/:itemId",
+    zValidator("param", z.object({ id: z.string().uuid(), itemId: z.string().uuid() })),
+    zValidator("json", SetSiteItemStatusInput),
+    async (c) => {
+      const user = c.get("user");
+      const { id, itemId } = c.req.valid("param");
+      const { status, remainingDays } = c.req.valid("json");
+      const site = await ownSite(id, user.companyId);
+      if (!site) return c.json({ error: "not_found" }, 404);
+      const updated = await db
+        .update(siteItems)
+        .set({
+          status,
+          remainingDays: status === "in_progress" ? remainingDays : null,
+          updatedBy: user.id,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(siteItems.id, itemId), eq(siteItems.siteId, site.id)))
+        .returning({ id: siteItems.id });
+      if (!updated.length) return c.json({ error: "not_found" }, 404);
+      return c.json({ ok: true });
+    },
+  )
   .post("/:id/items", requireManager, zValidator("json", AddSiteItemInput), async (c) => {
     const user = c.get("user");
     const input = c.req.valid("json");

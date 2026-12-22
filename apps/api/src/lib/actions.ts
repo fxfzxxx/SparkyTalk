@@ -1,5 +1,5 @@
 import { isLocalDate, type ProposedAction } from "@sparkytalk/shared";
-import { and, desc, eq, max } from "drizzle-orm";
+import { and, desc, eq, inArray, max } from "drizzle-orm";
 import type { Tx } from "../db/client";
 import {
   jobs,
@@ -10,6 +10,7 @@ import {
   siteNotes,
 } from "../db/schema";
 import { isManager, type AuthUser } from "./auth";
+import { splitPlan } from "./schedule";
 
 /** Ids that exist in the caller's company, used to reject unresolved or foreign references. */
 export interface KnownEntities {
@@ -118,6 +119,7 @@ export async function applyActions(tx: Tx, user: AuthUser, actions: ProposedActi
               siteId: action.site.id!,
               employeeId: a.id!,
               date: action.date!,
+              period: action.period ?? "day", // proposals stored before periods existed
               notes: action.notes,
             })),
           );
@@ -133,11 +135,30 @@ export async function applyActions(tx: Tx, user: AuthUser, actions: ProposedActi
           eq(scheduleEntries.status, "planned"),
         ];
         if (action.fromSite?.id) conditions.push(eq(scheduleEntries.siteId, action.fromSite.id));
-        const moved = await tx
-          .update(scheduleEntries)
-          .set({ status: "moved" })
+        const planned = await tx
+          .select({ id: scheduleEntries.id, period: scheduleEntries.period })
+          .from(scheduleEntries)
           .where(and(...conditions))
-          .returning({ id: scheduleEntries.id });
+          .for("update");
+        let period = action.period ?? "day"; // proposals stored before periods existed
+        // "别去 A 了，去 B" when A was only half a day: B takes over that same half.
+        const only = planned[0]?.period;
+        if (period === "day" && action.fromSite?.id && only && planned.every((e) => e.period === only)) {
+          period = only;
+        }
+        const { moved, shrunk } = splitPlan(planned, period);
+        if (moved.length) {
+          await tx
+            .update(scheduleEntries)
+            .set({ status: "moved" })
+            .where(inArray(scheduleEntries.id, moved));
+        }
+        for (const e of shrunk) {
+          await tx
+            .update(scheduleEntries)
+            .set({ period: e.period })
+            .where(eq(scheduleEntries.id, e.id));
+        }
 
         // Attach to the site's most recent job, or open a new one for ad-hoc work.
         let [job] = await tx
@@ -166,13 +187,14 @@ export async function applyActions(tx: Tx, user: AuthUser, actions: ProposedActi
             siteId: action.toSite.id!,
             employeeId: action.employee.id!,
             date: action.date,
+            period,
             notes: action.timeNote,
           })
           .returning({ id: scheduleEntries.id });
 
         await tx.insert(scheduleChanges).values({
           companyId,
-          fromEntryId: moved[0]?.id ?? null,
+          fromEntryId: moved[0] ?? shrunk[0]?.id ?? null,
           toEntryId: entry!.id,
           changedBy: user.id,
           reason: action.reason,

@@ -1,8 +1,13 @@
-import { STAGE_LABELS, type ProgressStatus } from "./enums";
+import { PERIOD_LABELS, STAGE_LABELS, type ProgressStatus, type SchedulePeriod } from "./enums";
 import type { ProposedAction } from "./schemas/ai";
 
 function statusMark(status: ProgressStatus): string {
   return status === "done" ? "✅" : status === "in_progress" ? "⏳" : "未开始";
+}
+
+/** Proposals stored before periods existed have none; they mean the whole day. */
+function periodText(period: SchedulePeriod | undefined): string {
+  return period && period !== "day" ? ` ${PERIOD_LABELS[period].zh}` : "";
 }
 
 /** Human-readable line for a proposed action on the confirmation card. */
@@ -11,10 +16,10 @@ export function describeAction(action: ProposedAction): string {
     case "create_job": {
       const who = action.assignees.map((a) => a.spoken).join("、") || "（未指派）";
       const stage = action.stage ? STAGE_LABELS[action.stage].zh : action.title;
-      return `新建工作：${who} ${action.date ?? "（日期未定）"} 去 ${action.site.spoken} ${stage}`;
+      return `新建工作：${who} ${action.date ?? "（日期未定）"}${periodText(action.period)} 去 ${action.site.spoken} ${stage}`;
     }
     case "change_schedule":
-      return `改计划：${action.employee.spoken} ${action.date}${action.timeNote ? ` ${action.timeNote}` : ""} ${
+      return `改计划：${action.employee.spoken} ${action.date}${action.timeNote ? ` ${action.timeNote}` : periodText(action.period)} ${
         action.fromSite ? `从 ${action.fromSite.spoken} ` : ""
       }改去 ${action.toSite.spoken}`;
     case "report_progress": {
