@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { LoaderCircle, SendHorizontal } from "lucide-react";
+import { useEffect, useState } from "react";
 import {
   COMMAND_STEPS,
   EMPTY_LIVE,
@@ -36,89 +37,50 @@ function useElapsed() {
   return (now - started) / 1000;
 }
 
-/** Live view of the model at work: steps, context, reasoning, references and raw output. */
-function AiConsole({ live }: { live: CommandLive }) {
+/** What the AI is doing right now; the technical details are one click away. */
+function AiProgress({ live }: { live: CommandLive }) {
   const elapsed = useElapsed();
   const step = progressStep(live.progress);
-  const thinkingRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    thinkingRef.current?.scrollTo({ top: thinkingRef.current.scrollHeight });
-  }, [live.thinking]);
-  const chars = live.thinking.length + live.output.length;
-  const writing = live.progress?.stage === "writing";
-
   return (
-    <div className="ai-console" role="status" aria-live="polite" aria-label="AI 正在处理">
-      <div className="ai-head">
-        <span className="ai-dot" aria-hidden />
-        <span className="ai-brand">SPARKY·AI</span>
-        <span className="ai-dim">
-          {live.meta ? `${live.meta.model} · effort ${live.meta.effort}` : "连接中"}
-          {live.meta && live.meta.turns > 1 ? ` · 第 ${live.meta.turns} 轮对话` : ""}
-        </span>
-        <span className="ai-clock">{elapsed.toFixed(1)}s</span>
-      </div>
-
-      <ol className="ai-steps">
+    <div className="ai-progress" role="status" aria-live="polite" aria-label="AI 正在处理">
+      <p>
+        <LoaderCircle size={16} className="spin" aria-hidden />
+        {live.progress ? describeProgress(live.progress) : "正在发送…"}
+        <span className="muted">{elapsed.toFixed(0)} 秒</span>
+      </p>
+      <ol>
         {COMMAND_STEPS.map((s, i) => (
           <li key={s.stage} className={i < step ? "done" : i === step ? "active" : ""}>
-            <span className="ai-step-mark" aria-hidden>
-              {i < step ? "✓" : i === step ? "◉" : "○"}
-            </span>
             {s.label}
           </li>
         ))}
       </ol>
-
-      {live.meta && (
-        <p className="ai-line">
-          <span className="ai-key">上下文</span> {live.meta.employees} 名员工 · {live.meta.sites} 个工地 ·{" "}
-          {live.meta.rooms} 个房间已载入
-        </p>
-      )}
-
-      <div className="ai-block">
-        <span className="ai-key">推理过程</span>
-        <div className="ai-thinking" ref={thinkingRef}>
-          {live.thinking || (step >= 1 ? "等待模型的推理摘要…" : "")}
-          {!writing && step >= 1 && <span className="ai-caret" aria-hidden />}
-        </div>
-      </div>
-
       {live.traces.length > 0 && (
-        <div className="ai-block">
-          <span className="ai-key">实体匹配</span>
-          <ul className="ai-traces">
-            {live.traces.map((t, i) => (
-              <li key={i}>
-                <span className="ai-tag">{TRACE_LABEL[t.kind]}</span> “{t.spoken}” →{" "}
-                {t.matched ? <b>{t.matched}</b> : <span className="ai-miss">未匹配，待确认</span>}
-              </li>
-            ))}
-          </ul>
-        </div>
+        <ul>
+          {live.traces.map((t, i) => (
+            <li key={i}>
+              {TRACE_LABEL[t.kind]}「{t.spoken}」
+              {t.matched ? <b>{t.matched}</b> : <span className="warn-text">没认出来，待确认</span>}
+            </li>
+          ))}
+        </ul>
       )}
-
-      {live.output && (
-        <div className="ai-block">
-          <span className="ai-key">输出流</span>
-          <code className="ai-output">
-            {live.output.slice(-260)}
-            <span className="ai-caret" aria-hidden />
-          </code>
-        </div>
+      {(live.meta || live.thinking) && (
+        <details>
+          <summary>处理详情</summary>
+          {live.meta && (
+            <p>
+              {live.meta.model}，{live.meta.employees} 名员工，{live.meta.sites} 个工地，{live.meta.rooms} 个房间
+            </p>
+          )}
+          <p className="ai-thinking">{live.thinking || "等待推理摘要…"}</p>
+        </details>
       )}
-
-      <p className="ai-foot">
-        <span>{live.progress ? describeProgress(live.progress) : "正在发送…"}</span>
-        <span className="ai-dim">
-          已接收 {chars.toLocaleString("en-NZ")} 字符
-          {elapsed > 0.5 && chars ? ` · ${Math.round(chars / elapsed)} 字符/秒` : ""}
-        </span>
-      </p>
     </div>
   );
 }
+
+const EXAMPLES = ["明天安排小张去 151 Coast Rd 拉线", "小张下午别去 151 了，去 22 Smith St 接个急活", "151 一楼拉线完成了，二楼还要半天"];
 
 /**
  * Talk to the AI → proposal → confirm. Replies continue the same conversation:
@@ -184,9 +146,17 @@ export function CommandBox({ onApplied }: { onApplied?: () => void }) {
   }
 
   return (
-    <section className="card">
-      <h2>一句话安排</h2>
-
+    <section className="assistant">
+      {thread.length === 0 && !live && (
+        <div className="ai-intro">
+          <p>用一句话安排工作、改计划或汇报进度。确认之前不会保存任何内容。</p>
+          {EXAMPLES.map((e) => (
+            <button key={e} className="secondary" onClick={() => setText(e)}>
+              {e}
+            </button>
+          ))}
+        </div>
+      )}
       {thread.length > 0 && (
         <div className="chat">
           {thread.map((turn, i) => {
@@ -202,7 +172,7 @@ export function CommandBox({ onApplied }: { onApplied?: () => void }) {
                     <ul>
                       {p.actions.map((a, j) => (
                         <li key={j}>
-                          {a.type === "clarify" ? <b>❓ {a.question}</b> : describeAction(a)}
+                          {a.type === "clarify" ? <b>{a.question}</b> : describeAction(a)}
                           {p.issues
                             .filter((issue) => issue.index === j)
                             .map((issue) => (
@@ -222,7 +192,12 @@ export function CommandBox({ onApplied }: { onApplied?: () => void }) {
                         </li>
                       ))}
                     </ul>
-                    {p.stats && <p className="stats">{describeStats(p.stats)}</p>}
+                    {p.stats && (
+                      <details className="ai-stats">
+                        <summary>处理详情</summary>
+                        {describeStats(p.stats)}
+                      </details>
+                    )}
                     {isOpen ? (
                       <div className="row">
                         {applicable && (
@@ -238,7 +213,7 @@ export function CommandBox({ onApplied }: { onApplied?: () => void }) {
                     ) : (
                       <p className="state">
                         {turn.status === "superseded" && "已被下一轮回答替代"}
-                        {turn.status === "confirmed" && "✓ 已保存"}
+                        {turn.status === "confirmed" && "已保存"}
                         {turn.status === "rejected" && "已取消"}
                       </p>
                     )}
@@ -251,7 +226,7 @@ export function CommandBox({ onApplied }: { onApplied?: () => void }) {
         </div>
       )}
 
-      {live && <AiConsole live={live} />}
+      {live && <AiProgress live={live} />}
 
       <form
         onSubmit={(e) => {
@@ -260,7 +235,8 @@ export function CommandBox({ onApplied }: { onApplied?: () => void }) {
         }}
       >
         <textarea
-          rows={2}
+          aria-label="对 AI 说"
+          rows={3}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
@@ -274,7 +250,7 @@ export function CommandBox({ onApplied }: { onApplied?: () => void }) {
           }
         />
         <button type="submit" disabled={busy || !text.trim()}>
-          {busy ? "AI 处理中…" : open ? "回复" : "发送"}
+          <SendHorizontal size={16} aria-hidden /> {busy ? "处理中" : open ? "回复" : "发送"}
         </button>
       </form>
     </section>

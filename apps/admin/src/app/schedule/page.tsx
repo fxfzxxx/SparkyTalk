@@ -1,18 +1,21 @@
 "use client";
 
+import { ChevronLeft, ChevronRight, Plus, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import {
   PERIOD_LABELS,
+  ROLE_LABELS,
   addDays,
   nzDate,
   startOfWeek,
   type EmployeeRow,
   type PlanRow,
 } from "@sparkytalk/shared";
-import { CommandBox } from "@/components/CommandBox";
 import { ScheduleForm, type ScheduleDraft } from "@/components/ScheduleForm";
+import { Avatar, PageHead, siteColor } from "@/components/ui";
 import { api } from "@/lib/api";
 import { errorText } from "@/lib/errors";
+import { useDataChanged } from "@/lib/events";
 import { dayName, shortDate } from "@/lib/format";
 
 /** Two entries clash unless one is the morning and the other the afternoon. */
@@ -32,6 +35,7 @@ export default function SchedulePage() {
   const [editing, setEditing] = useState<{ draft: ScheduleDraft; entry?: PlanRow } | null>(null);
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
+  useDataChanged(reload);
 
   useEffect(() => {
     let stale = false; // ignore a slow answer for a week the user has already left
@@ -54,36 +58,30 @@ export default function SchedulePage() {
 
   return (
     <>
-      <div className="row page-head">
-        <h1>排班</h1>
-        <div className="actions">
-          <button className="secondary" aria-label="上一周" onClick={() => setWeek(addDays(week, -7))}>
-            ‹
+      <PageHead title="排班" meta={`${shortDate(week)} – ${shortDate(days[6]!)}`}>
+        <div className="segmented">
+          <button aria-label="上一周" onClick={() => setWeek(addDays(week, -7))}>
+            <ChevronLeft size={16} />
           </button>
-          <button className="secondary" onClick={() => setWeek(startOfWeek(today))}>
-            本周
-          </button>
-          <button className="secondary" aria-label="下一周" onClick={() => setWeek(addDays(week, 7))}>
-            ›
-          </button>
-          <span className="week-label">
-            {shortDate(week)} – {shortDate(days[6]!)}
-          </span>
-          <button onClick={() => setEditing({ draft: { date: today > week && today <= days[6]! ? today : week } })}>
-            + 安排工作
+          <button onClick={() => setWeek(startOfWeek(today))}>本周</button>
+          <button aria-label="下一周" onClick={() => setWeek(addDays(week, 7))}>
+            <ChevronRight size={16} />
           </button>
         </div>
-      </div>
+        <button onClick={() => setEditing({ draft: { date: today > week && today <= days[6]! ? today : week } })}>
+          <Plus size={16} /> 安排工作
+        </button>
+      </PageHead>
       {error && <p className="error">{error}</p>}
       {plan && (
-        <section className="card roster-wrap">
+        <section className="card flush scroll-x">
           <table className="roster">
             <thead>
               <tr>
                 <th>员工</th>
                 {days.map((d) => (
                   <th key={d} className={d === today ? "today" : undefined}>
-                    {dayName(d)} <span className="muted">{shortDate(d)}</span>
+                    {dayName(d)} <span>{shortDate(d)}</span>
                   </th>
                 ))}
               </tr>
@@ -92,8 +90,13 @@ export default function SchedulePage() {
               {rows.map((p) => (
                 <tr key={p.id}>
                   <th scope="row">
-                    {p.name}
-                    {!p.active && <span className="muted">（已停用）</span>}
+                    <span className="person-cell">
+                      <Avatar name={p.name} />
+                      <span>
+                        {p.name}
+                        <small>{p.active ? ROLE_LABELS[p.role].zh : "已停用"}</small>
+                      </span>
+                    </span>
                   </th>
                   {days.map((d) => {
                     const entries = plan.filter((e) => e.employeeId === p.id && e.date === d);
@@ -102,24 +105,24 @@ export default function SchedulePage() {
                         {entries.map((e) => (
                           <button
                             key={e.id}
-                            className={`shift ${e.period}`}
+                            className={`shift ${siteColor(e.siteId)}`}
                             onClick={() => setEditing({ draft: { date: d }, entry: e })}
                           >
                             <b>{e.siteName}</b>
                             <span>
-                              {e.period !== "day" && `${PERIOD_LABELS[e.period].zh} · `}
+                              {e.period !== "day" && <em>{PERIOD_LABELS[e.period].zh}</em>}
                               {e.jobTitle}
                             </span>
                           </button>
                         ))}
-                        {clashes(entries) && <span className="issue">⚠ 时间重叠</span>}
+                        {clashes(entries) && <span className="clash"><TriangleAlert size={13} aria-hidden /> 时间重叠</span>}
                         {p.active && (
                           <button
                             className="add-shift"
                             aria-label={`给 ${p.name} 安排 ${shortDate(d)}`}
                             onClick={() => setEditing({ draft: { date: d, employeeId: p.id } })}
                           >
-                            +
+                            <Plus size={14} aria-hidden />
                           </button>
                         )}
                       </td>
@@ -131,7 +134,6 @@ export default function SchedulePage() {
           </table>
         </section>
       )}
-      <CommandBox onApplied={reload} />
       {editing && (
         <ScheduleForm
           {...editing}

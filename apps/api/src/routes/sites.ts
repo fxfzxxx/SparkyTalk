@@ -7,9 +7,11 @@ import {
   SetSiteItemStatusInput,
   SetSiteLocationInput,
   UpdateSiteInput,
+  Stage,
   type SiteProgress,
+  type SiteRow,
 } from "@sparkytalk/shared";
-import { and, desc, eq, inArray, isNull, max } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, max } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "../db/client";
@@ -27,7 +29,29 @@ async function ownSite(id: string, companyId: string) {
 }
 
 export const siteRoutes = new Hono<AppEnv>()
-  .get("/", async (c) => c.json(await loadSites(db, c.get("user").companyId)))
+  .get("/", async (c) => {
+    const { companyId } = c.get("user");
+    const [list, counts] = await Promise.all([
+      loadSites(db, companyId),
+      db
+        .select({ siteId: levels.siteId, done: count() })
+        .from(roomProgress)
+        .innerJoin(rooms, eq(rooms.id, roomProgress.roomId))
+        .innerJoin(levels, eq(levels.id, rooms.levelId))
+        .innerJoin(sites, eq(sites.id, levels.siteId))
+        .where(and(eq(sites.companyId, companyId), eq(roomProgress.status, "done")))
+        .groupBy(levels.siteId),
+    ]);
+    const doneCells = new Map(counts.map((r) => [r.siteId, r.done]));
+    const rows: SiteRow[] = list.map((s) => ({
+      ...s,
+      progress: {
+        done: (doneCells.get(s.id) ?? 0) + s.items.filter((i) => i.status === "done").length,
+        total: s.levels.reduce((n, l) => n + l.rooms.length, 0) * Stage.options.length + s.items.length,
+      },
+    }));
+    return c.json(rows);
+  })
   .post("/", requireManager, zValidator("json", CreateSiteInput), async (c) => {
     const input = c.req.valid("json");
     const site = await db.transaction((tx) => createSite(tx, c.get("user").companyId, input));

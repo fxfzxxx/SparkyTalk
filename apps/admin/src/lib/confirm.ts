@@ -2,7 +2,7 @@
 export function askConfirm(message: string): Promise<boolean> {
   return new Promise((resolve) => {
     const dialog = document.createElement("dialog");
-    dialog.className = "modal confirm";
+    dialog.className = "confirm";
     dialog.setAttribute("aria-label", "请确认");
     const text = document.createElement("p");
     text.textContent = message;

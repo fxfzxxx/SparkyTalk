@@ -65,8 +65,7 @@ export function BlueprintUpload({ onCreated }: { onCreated: () => void }) {
   );
 
   return (
-    <section className="card">
-      <h2>拖入蓝图建工地</h2>
+    <div className="form">
       {!proposal && (
         <label
           className="dropzone"
@@ -90,7 +89,7 @@ export function BlueprintUpload({ onCreated }: { onCreated: () => void }) {
         </label>
       )}
       {proposal && (
-        <div className="form">
+        <>
           <p className="muted">
             请核对 AI 识别结果（地址可信度 {proposal.confidence.address}，面积 {proposal.confidence.floorArea}，房间{" "}
             {proposal.confidence.rooms}）。{proposal.notes}
@@ -103,7 +102,7 @@ export function BlueprintUpload({ onCreated }: { onCreated: () => void }) {
             <span className="label">楼层与房间</span>
             <StructureEditor value={levels} onChange={setLevels} />
           </div>
-          <div className="row">
+          <div className="actions">
             <button disabled={busy || !form.displayName.trim()} onClick={() => void confirm()}>
               确认建工地
             </button>
@@ -118,9 +117,9 @@ export function BlueprintUpload({ onCreated }: { onCreated: () => void }) {
               取消
             </button>
           </div>
-        </div>
+        </>
       )}
       {error && <p className="error">{error}</p>}
-    </section>
+    </div>
   );
 }

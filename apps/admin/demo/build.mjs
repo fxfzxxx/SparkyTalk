@@ -48,8 +48,9 @@ const html = `<!DOCTYPE html>
 ${css}
 :root[data-theme="light"] {${light}}
 :root[data-theme="dark"] {${dark}}
-.demo-note { margin: 0; padding: 6px 16px; font-size: 13px; background: var(--warn-bg); }
-.user-menu button { display: none; }
+#root { display: contents; }
+.demo-note { margin: 0; padding: 6px 16px; font-size: 13px; text-align: center; background: var(--warn-bg); color: var(--warn); }
+.logout { display: none; }
 </style>
 </head>
 <body>

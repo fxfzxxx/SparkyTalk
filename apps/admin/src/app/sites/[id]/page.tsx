@@ -1,5 +1,6 @@
 "use client";
 
+import { Archive, ArchiveRestore, MapPin, Pencil, Plus } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -10,14 +11,17 @@ import {
   parseLocation,
   type PlanRow,
   type Site,
+  type SiteRow,
 } from "@sparkytalk/shared";
 import { Modal } from "@/components/Modal";
 import { ScheduleForm } from "@/components/ScheduleForm";
 import { SiteForm } from "@/components/SiteForm";
 import { SiteProgressView } from "@/components/SiteProgressView";
+import { Avatar, Badge, Empty, PageHead, ProgressBar } from "@/components/ui";
 import { api } from "@/lib/api";
 import { askConfirm } from "@/lib/confirm";
 import { errorText } from "@/lib/errors";
+import { useDataChanged } from "@/lib/events";
 import { dayName, shortDate } from "@/lib/format";
 
 const SOURCE_LABEL: Record<NonNullable<Site["locationSource"]>, string> = {
@@ -31,10 +35,12 @@ const UPCOMING_DAYS = 28;
 
 export default function SitePage() {
   const { id } = useParams<{ id: string }>();
-  const [site, setSite] = useState<Site | null | undefined>(undefined);
+  const [site, setSite] = useState<SiteRow | null | undefined>(undefined);
   const [upcoming, setUpcoming] = useState<PlanRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<"edit" | "location" | "schedule" | PlanRow | null>(null);
+
+  const [tab, setTab] = useState<"progress" | "schedule" | "notes">("progress");
 
   const load = useCallback(() => {
     const today = nzDate();
@@ -47,6 +53,7 @@ export default function SitePage() {
       .catch((err) => setError(errorText(err)));
   }, [id]);
   useEffect(load, [load]);
+  useDataChanged(load);
 
   const saved = () => {
     setDialog(null);
@@ -75,82 +82,123 @@ export default function SitePage() {
 
   return (
     <>
-      <Link href="/sites" className="muted small">
-        ‹ 所有工地
-      </Link>
-      <div className="row page-head">
-        <h1>
-          {site.displayName} {site.archived && <span className="tag">已归档</span>}
-        </h1>
-        <div className="actions">
-          <button className="secondary" onClick={() => void setArchived(!site.archived)}>
-            {site.archived ? "恢复" : "归档"}
+      <PageHead
+        crumb={{ href: "/sites", label: "工地" }}
+        title={site.displayName}
+        meta={
+          <>
+            {site.archived ? <Badge>已归档</Badge> : <Badge tone="info">进行中</Badge>}
+            <ProgressBar {...site.progress} />
+          </>
+        }
+      >
+        <button className="secondary" onClick={() => void setArchived(!site.archived)}>
+          {site.archived ? <ArchiveRestore size={16} /> : <Archive size={16} />}
+          {site.archived ? "恢复" : "归档"}
+        </button>
+        <button className="secondary" onClick={() => setDialog("edit")}>
+          <Pencil size={15} /> 编辑
+        </button>
+        {!site.archived && (
+          <button onClick={() => setDialog("schedule")}>
+            <Plus size={16} /> 安排工作
           </button>
-          <button className="secondary" onClick={() => setDialog("edit")}>
-            编辑
-          </button>
-          {!site.archived && <button onClick={() => setDialog("schedule")}>+ 安排工作</button>}
-        </div>
-      </div>
+        )}
+      </PageHead>
       {error && <p className="error">{error}</p>}
 
-      <section className="card">
-        <dl className="facts">
-          <dt>地址</dt>
-          <dd>{site.officialAddress ?? "—"}</dd>
-          <dt>Lot / DP</dt>
-          <dd>{site.legalDescription ?? "—"}</dd>
-          <dt>别名</dt>
-          <dd>{site.aliases.join("、") || "—"}</dd>
-          <dt>面积</dt>
-          <dd>{site.floorAreaM2 ? `${site.floorAreaM2} m²` : "—"}</dd>
-          <dt>位置</dt>
-          <dd>
-            {site.location ? (
-              <a
-                href={`https://www.google.com/maps?q=${site.location.lat},${site.location.lng}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                在地图上查看
-              </a>
-            ) : (
-              "未设定（工人第一次到场时会自动设定）"
-            )}
-            {site.locationSource && <span className="muted">（{SOURCE_LABEL[site.locationSource]}）</span>}{" "}
-            <button className="link" onClick={() => setDialog("location")}>
-              {site.location ? "修改" : "现在设定"}
-            </button>
-          </dd>
-        </dl>
-      </section>
-
-      <section className="card">
-        <h2>未来 4 周的安排</h2>
-        {upcoming.length === 0 && <p className="muted">还没有安排。</p>}
-        <ul className="plain">
-          {upcoming.map((e) => (
-            <li key={e.id}>
-              <button className="line" onClick={() => setDialog(e)}>
-                <span>
-                  {shortDate(e.date)} {dayName(e.date)}
-                  {e.period !== "day" && ` ${PERIOD_LABELS[e.period].zh}`}
-                </span>
-                <b>{e.employeeName}</b>
-                <span>
-                  {e.jobTitle}
-                  {e.notes && <span className="muted"> · {e.notes}</span>}
-                </span>
+      <div className="record">
+        <section className="card record-side">
+          <h2>工地资料</h2>
+          <dl className="facts">
+            <dt>地址</dt>
+            <dd>{site.officialAddress ?? <span className="muted">未填写</span>}</dd>
+            <dt>Lot / DP</dt>
+            <dd>{site.legalDescription ?? <span className="muted">未填写</span>}</dd>
+            <dt>别名</dt>
+            <dd>{site.aliases.join("、") || <span className="muted">没有</span>}</dd>
+            <dt>面积</dt>
+            <dd>{site.floorAreaM2 ? `${site.floorAreaM2} m²` : <span className="muted">未填写</span>}</dd>
+            <dt>位置</dt>
+            <dd>
+              {site.location ? (
+                <a
+                  className="with-icon"
+                  href={`https://www.google.com/maps?q=${site.location.lat},${site.location.lng}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <MapPin size={14} aria-hidden /> 在地图上查看
+                </a>
+              ) : (
+                <span className="muted">工人第一次到场时自动设定</span>
+              )}
+              {site.locationSource && <small>{SOURCE_LABEL[site.locationSource]}</small>}
+              <button className="text" onClick={() => setDialog("location")}>
+                {site.location ? "修改位置" : "现在设定"}
               </button>
-            </li>
-          ))}
-        </ul>
-      </section>
+            </dd>
+          </dl>
+        </section>
 
-      <section className="card">
-        <h2>进度</h2>
-        <SiteProgressView site={site} onChanged={load} />
-      </section>
+        <section className="card flush record-main">
+          <div className="toolbar">
+            <div className="tabs">
+              <button aria-pressed={tab === "progress"} onClick={() => setTab("progress")}>
+                施工进度
+              </button>
+              <button aria-pressed={tab === "schedule"} onClick={() => setTab("schedule")}>
+                安排 <span>{upcoming.length}</span>
+              </button>
+              <button aria-pressed={tab === "notes"} onClick={() => setTab("notes")}>
+                备注
+              </button>
+            </div>
+          </div>
+          {tab === "schedule" ? (
+            upcoming.length === 0 ? (
+              <Empty title="未来 4 周还没有安排" />
+            ) : (
+              <div className="scroll-x">
+                <table className="list">
+                  <thead>
+                    <tr>
+                      <th>日期</th>
+                      <th>员工</th>
+                      <th>工作</th>
+                      <th><span className="sr-only">操作</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {upcoming.map((e) => (
+                      <tr key={e.id} className="linked" onClick={() => setDialog(e)}>
+                        <td>
+                          {shortDate(e.date)} {dayName(e.date)}
+                          {e.period !== "day" && <small>{PERIOD_LABELS[e.period].zh}</small>}
+                        </td>
+                        <td>
+                          <span className="person-cell">
+                            <Avatar name={e.employeeName} /> {e.employeeName}
+                          </span>
+                        </td>
+                        <td>
+                          {e.jobTitle}
+                          {e.notes && <small>{e.notes}</small>}
+                        </td>
+                        <td className="cell-actions">
+                          <button className="text">修改</button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )
+          ) : (
+            <SiteProgressView site={site} view={tab} onChanged={load} />
+          )}
+        </section>
+      </div>
 
       {dialog === "edit" && <SiteForm site={site} onClose={() => setDialog(null)} onSaved={saved} />}
       {dialog === "location" && <LocationForm site={site} onClose={() => setDialog(null)} onSaved={saved} />}

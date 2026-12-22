@@ -1,5 +1,6 @@
 "use client";
 
+import { Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import {
   NZ_TIME_ZONE,
@@ -48,8 +49,8 @@ function StatusPicker({
         onChange={(e) => onChange({ status: e.target.value as ProgressStatus, remainingDays: null })}
       >
         <option value="not_started">未开始</option>
-        <option value="in_progress">⏳ 进行中</option>
-        <option value="done">✅ 完成</option>
+        <option value="in_progress">进行中</option>
+        <option value="done">完成</option>
       </select>
       {value.status === "in_progress" && (
         <span className="days">
@@ -71,7 +72,15 @@ function StatusPicker({
 }
 
 /** Editable room × stage matrix, site work items and notes for one site. */
-export function SiteProgressView({ site, onChanged }: { site: Site; onChanged: () => void }) {
+export function SiteProgressView({
+  site,
+  view,
+  onChanged,
+}: {
+  site: Site;
+  view: "progress" | "notes";
+  onChanged: () => void;
+}) {
   const [progress, setProgress] = useState<SiteProgress | null>(null);
   const [newItem, setNewItem] = useState("");
   const [note, setNote] = useState("");
@@ -112,17 +121,88 @@ export function SiteProgressView({ site, onChanged }: { site: Site; onChanged: (
           rooms: [...p.rooms.filter((r) => !(r.stage === stage && roomIds.includes(r.roomId))), ...updates],
         },
     );
-    void run(() => api.setRoomProgress(site.id, { updates }), load);
+    void run(
+      () => api.setRoomProgress(site.id, { updates }),
+      () => {
+        load();
+        onChanged(); // the site's overall percentage
+      },
+    );
   }
 
+  const rooms = site.levels.flatMap((l) => l.rooms);
+
   if (!progress) return error ? <p className="error">{error}</p> : null;
+
+  if (view === "notes") {
+    return (
+      <div className="progress">
+        {error && <p className="error">{error}</p>}
+      <form
+        className="inline"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const text = note.trim();
+          if (!text) return;
+          void run(async () => {
+            await api.addSiteNote(site.id, text);
+            setNote("");
+          }, load);
+        }}
+      >
+        <input
+          aria-label="加备注"
+          value={note}
+          maxLength={2000}
+          placeholder="如 材料没到、等 inspector"
+          onChange={(e) => setNote(e.target.value)}
+        />
+        <button type="submit" disabled={!note.trim()}>
+          添加
+        </button>
+      </form>
+      <ul className="notes">
+        {progress.notes.map((n) => (
+          <li key={n.id}>
+            <p>{n.note}</p>
+            <span className="muted">
+              {n.createdByName}，
+              {new Date(n.createdAt).toLocaleString("zh-CN", {
+                timeZone: NZ_TIME_ZONE,
+                month: "numeric",
+                day: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+            </span>
+          </li>
+        ))}
+      </ul>
+      </div>
+    );
+  }
 
   return (
     <div className="progress">
       {error && <p className="error">{error}</p>}
-
+      {rooms.length > 0 && (
+        <ol className="path" aria-label="各阶段完成情况">
+          {STAGES.map((s) => {
+            const done = rooms.filter((r) => cell(r.id, s).status === "done").length;
+            const started = done > 0 || rooms.some((r) => cell(r.id, s).status === "in_progress");
+            return (
+              <li key={s} className={done === rooms.length ? "done" : started ? "active" : ""}>
+                <b>{STAGE_LABELS[s].zh}</b>
+                <span>
+                  {done}/{rooms.length} 间
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
       {site.levels.some((l) => l.rooms.length) ? (
-        <div className="table-wrap">
+        <div className="scroll-x">
           <table className="matrix">
             <thead>
               <tr>
@@ -156,8 +236,8 @@ export function SiteProgressView({ site, onChanged }: { site: Site; onChanged: (
                               {done}/{l.rooms.length} 完成
                             </option>
                             <option value="not_started">整层：未开始</option>
-                            <option value="in_progress">整层：⏳ 进行中</option>
-                            <option value="done">整层：✅ 完成</option>
+                            <option value="in_progress">整层：进行中</option>
+                            <option value="done">整层：完成</option>
                           </select>
                         )}
                       </td>
@@ -187,28 +267,38 @@ export function SiteProgressView({ site, onChanged }: { site: Site; onChanged: (
       )}
 
       <h3>工作项</h3>
-      <div className="items">
-        {site.items.map((i) => (
-          <span key={i.id} className="item" title={i.aliases.length ? `也叫：${i.aliases.join("、")}` : undefined}>
-            {i.name}
-            <StatusPicker
-              label={i.name}
-              value={i}
-              onChange={(v) => void run(() => api.setSiteItemStatus(site.id, i.id, v), onChanged)}
-            />
-            <button
-              className="link"
-              aria-label={`删除 ${i.name}`}
-              onClick={async () => {
-                if (await askConfirm(`删除工作项「${i.name}」？`)) void run(() => api.deleteSiteItem(site.id, i.id), onChanged);
-              }}
-            >
-              ×
-            </button>
-          </span>
-        ))}
+      <table className="list compact">
+        <tbody>
+          {site.items.map((i) => (
+            <tr key={i.id}>
+              <td>
+                {i.name}
+                {i.aliases.length > 0 && <small>{i.aliases.slice(0, 3).join("、")}</small>}
+              </td>
+              <td>
+                <StatusPicker
+                  label={i.name}
+                  value={i}
+                  onChange={(v) => void run(() => api.setSiteItemStatus(site.id, i.id, v), onChanged)}
+                />
+              </td>
+              <td className="cell-actions">
+                <button
+                  className="icon"
+                  aria-label={`删除 ${i.name}`}
+                  onClick={async () => {
+                    if (await askConfirm(`删除工作项「${i.name}」？`)) void run(() => api.deleteSiteItem(site.id, i.id), onChanged);
+                  }}
+                >
+                  <Trash2 size={15} />
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
         <form
-          className="item add"
+          className="add-row"
           onSubmit={(e) => {
             e.preventDefault();
             const name = newItem.trim();
@@ -219,55 +309,14 @@ export function SiteProgressView({ site, onChanged }: { site: Site; onChanged: (
         >
           <input
             aria-label="加工作项"
-            className="wide"
             value={newItem}
-            placeholder="加一项，如 EV 充电桩，回车"
+            placeholder="添加工作项，如 EV 充电桩"
             onChange={(e) => setNewItem(e.target.value)}
           />
+          <button type="submit" className="secondary" disabled={!newItem.trim()}>
+            添加
+          </button>
         </form>
-      </div>
-
-      <h3>备注</h3>
-      <form
-        className="inline"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const text = note.trim();
-          if (!text) return;
-          void run(async () => {
-            await api.addSiteNote(site.id, text);
-            setNote("");
-          }, load);
-        }}
-      >
-        <input
-          aria-label="加备注"
-          value={note}
-          maxLength={2000}
-          placeholder="如 材料没到、等 inspector"
-          onChange={(e) => setNote(e.target.value)}
-        />
-        <button type="submit" disabled={!note.trim()}>
-          添加
-        </button>
-      </form>
-      <ul className="notes">
-        {progress.notes.map((n) => (
-          <li key={n.id}>
-            {n.note}{" "}
-            <span className="muted">
-              — {n.createdByName}{" "}
-              {new Date(n.createdAt).toLocaleString("zh-CN", {
-                timeZone: NZ_TIME_ZONE,
-                month: "numeric",
-                day: "numeric",
-                hour: "2-digit",
-                minute: "2-digit",
-              })}
-            </span>
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }

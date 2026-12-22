@@ -107,6 +107,11 @@ export const Site = z.object({
 });
 export type Site = z.infer<typeof Site>;
 
+/** Site as listed by the API. Counts room × stage cells plus work items. */
+export interface SiteRow extends Site {
+  progress: { done: number; total: number };
+}
+
 export const CreateSiteInput = z.object({
   displayName: z.string().min(1),
   officialAddress: z.string().nullable().default(null),

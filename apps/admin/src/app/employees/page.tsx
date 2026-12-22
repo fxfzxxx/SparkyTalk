@@ -1,9 +1,11 @@
 "use client";
 
+import { Plus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { ROLE_LABELS, Role, type EmployeeRow } from "@sparkytalk/shared";
 import { useMe } from "@/components/AuthShell";
 import { Modal } from "@/components/Modal";
+import { Avatar, Badge, PageHead } from "@/components/ui";
 import { api } from "@/lib/api";
 import { askConfirm } from "@/lib/confirm";
 import { errorText } from "@/lib/errors";
@@ -49,12 +51,13 @@ export default function EmployeesPage() {
 
   return (
     <>
-      <div className="row page-head">
-        <h1>员工</h1>
-        <button onClick={() => setEditing("new")}>+ 新增员工</button>
-      </div>
+      <PageHead title="员工" meta={staff && `${staff.length - leftCount} 人在职`}>
+        <button onClick={() => setEditing("new")}>
+          <Plus size={16} /> 新增员工
+        </button>
+      </PageHead>
       {error && <p className="error">{error}</p>}
-      <section className="card table-wrap">
+      <section className="card flush scroll-x">
         <table className="list">
           <thead>
             <tr>
@@ -62,7 +65,7 @@ export default function EmployeesPage() {
               <th>角色</th>
               <th>电话</th>
               <th>登录</th>
-              <th />
+              <th><span className="sr-only">操作</span></th>
             </tr>
           </thead>
           <tbody>
@@ -71,26 +74,31 @@ export default function EmployeesPage() {
               return (
                 <tr key={p.id} className={p.active ? undefined : "inactive"}>
                   <td>
-                    <b>{p.name}</b>
-                    {p.id === me.id && <span className="muted">（我）</span>}
-                    {p.aliases.length > 0 && <div className="muted small">也叫：{p.aliases.join("、")}</div>}
+                    <span className="person-cell">
+                      <Avatar name={p.name} />
+                      <span>
+                        <b>{p.name}</b>
+                        {p.id === me.id && "（我）"}
+                        <small>{p.aliases.join("、")}</small>
+                      </span>
+                    </span>
                   </td>
-                  <td>{ROLE_LABELS[p.role].zh}</td>
+                  <td><Badge tone={p.role === "worker" ? "neutral" : "info"}>{ROLE_LABELS[p.role].zh}</Badge></td>
                   <td>{p.phone ? <a href={`tel:${p.phone}`}>{p.phone}</a> : <span className="muted">—</span>}</td>
-                  <td>{!p.active ? "已停用" : (p.username ?? <span className="muted">未开通</span>)}</td>
+                  <td>{!p.active ? <Badge>已停用</Badge> : (p.username ?? <span className="muted">未开通</span>)}</td>
                   <td className="cell-actions">
                     {canEdit && p.active && (
                       <>
-                        <button className="secondary" onClick={() => setEditing(p)}>
+                        <button className="text" onClick={() => setEditing(p)}>
                           编辑
                         </button>
-                        <button className="secondary" onClick={() => setLogin(p)}>
+                        <button className="text" onClick={() => setLogin(p)}>
                           {p.username ? "改密码" : "开通登录"}
                         </button>
                       </>
                     )}
                     {canEdit && p.id !== me.id && (
-                      <button className="secondary" onClick={() => void setActive(p, !p.active)}>
+                      <button className="text" onClick={() => void setActive(p, !p.active)}>
                         {p.active ? "停用" : "恢复"}
                       </button>
                     )}
@@ -101,7 +109,7 @@ export default function EmployeesPage() {
           </tbody>
         </table>
         {leftCount > 0 && (
-          <label className="check">
+          <label className="check table-foot">
             <input type="checkbox" checked={showLeft} onChange={(e) => setShowLeft(e.target.checked)} />
             显示已停用（{leftCount}）
           </label>

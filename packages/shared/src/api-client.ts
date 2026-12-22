@@ -15,6 +15,7 @@ import type {
   Site,
   SiteItem,
   SiteProgress,
+  SiteRow,
   SiteVisitEventInput,
   UpdateEmployeeInput,
   UpdateScheduleInput,
@@ -191,7 +192,7 @@ export function createApiClient({
     updateEmployee: (id: string, input: UpdateEmployeeInput) => patch(`/v1/employees/${id}`, input),
     /** Give an employee a login or change it; signs them out everywhere else. */
     setEmployeeLogin: (id: string, input: SetLoginInput) => put(`/v1/employees/${id}/login`, input),
-    sites: () => request<Site[]>("/v1/sites"),
+    sites: () => request<SiteRow[]>("/v1/sites"),
     createSite: (input: CreateSiteInput) => post<{ id: string }>("/v1/sites", input),
     updateSite: (siteId: string, input: UpdateSiteInput) => patch(`/v1/sites/${siteId}`, input),
     setSiteLocation: (siteId: string, input: SetSiteLocationInput) =>

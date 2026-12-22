@@ -1,8 +1,9 @@
 "use client";
 
+import { X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 
-/** Native <dialog>: Esc closes it and focus stays inside. */
+/** Side panel for forms. Native <dialog>: Esc closes it and focus stays inside. */
 export function Modal({
   title,
   onClose,
@@ -21,19 +22,19 @@ export function Modal({
   return (
     <dialog
       ref={ref}
-      className="modal"
+      className="panel"
       aria-label={title}
       onCancel={(e) => {
         e.preventDefault();
         onClose();
       }}
     >
-      <div className="row">
+      <header className="panel-head">
         <h2>{title}</h2>
-        <button type="button" className="link" aria-label="关闭" onClick={onClose}>
-          ✕
+        <button type="button" className="icon" aria-label="关闭" onClick={onClose}>
+          <X size={18} />
         </button>
-      </div>
+      </header>
       {children}
     </dialog>
   );

@@ -279,6 +279,14 @@ describe("sites", () => {
       { roomId: kitchen.id, stage: "rough_in", status: "in_progress", remainingDays: 0.5 },
     ]);
 
+    // Overall progress: 2 rooms × 5 stages + 4 default work items.
+    const item = after.items[0].id;
+    await call(worker, "PATCH", `/v1/sites/${siteB}/items/${item}`, { status: "done" });
+    await call(worker, "PUT", `/v1/sites/${siteB}/progress`, {
+      updates: [{ roomId: kitchen.id, stage: "prewire", status: "done" }],
+    });
+    expect((await load()).progress).toEqual({ done: 2, total: 14 });
+
     // A room from another site can't be pulled in, and the failed edit changes nothing.
     const foreign = (await call(otherBoss, "GET", "/v1/sites")).body[0].levels[0].rooms[0].id;
     const bad = await call(boss, "PATCH", `/v1/sites/${siteB}`, {

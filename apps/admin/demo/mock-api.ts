@@ -180,7 +180,18 @@ const mock: ApiClient = {
     staff.find((e) => e.id === key)!.username = name; // the password is deliberately not kept
     return {};
   },
-  sites: async () => structuredClone(sites),
+  sites: async () =>
+    sites.map((s) => {
+      const rooms = s.levels.flatMap((l) => l.rooms.map((r) => r.id));
+      const cells = progressOf(s.id).rooms.filter((r) => r.status === "done" && rooms.includes(r.roomId));
+      return structuredClone({
+        ...s,
+        progress: {
+          done: cells.length + s.items.filter((i) => i.status === "done").length,
+          total: rooms.length * Object.keys(STAGE_LABELS).length + s.items.length,
+        },
+      });
+    }),
   createSite: async (input) => {
     const s = makeSite(id(), input);
     sites.push(s);
