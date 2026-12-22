@@ -12,6 +12,8 @@
     "test": "turbo run test",
     "db:start": "node scripts/dev-db.mjs",
     "db:generate": "pnpm --filter @sparkytalk/api db:generate",
+    "dev:web": "pnpm --parallel --filter @sparkytalk/api --filter @sparkytalk/admin dev",
+    "db:demo": "pnpm --filter @sparkytalk/api db:seed && pnpm --filter @sparkytalk/api db:demo",
     "db:migrate": "pnpm --filter @sparkytalk/api db:migrate"
   },
   "devDependencies": {

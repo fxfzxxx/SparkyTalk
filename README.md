@@ -28,6 +28,9 @@ pnpm --filter @sparkytalk/api db:seed  # logins: admin/admin (owner), job/job (w
 pnpm dev                               # api :8787, admin :3000, Expo
 ```
 
+Just looking at the screens (no AI key, no Expo): `pnpm db:demo` instead of the seed fills in a
+realistic week of staff, roster, visits and progress, and `pnpm dev:web` starts only the api and admin.
+
 Until a real auth provider is chosen, login is username + password: `POST /auth/login` returns a
 session token (30 days) that clients send as `Authorization: Bearer <token>`. Passwords are scrypt
 hashes; only a SHA-256 of each token is stored (`sessions` table). Log in on the admin site or the
