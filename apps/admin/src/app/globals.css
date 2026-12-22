@@ -257,3 +257,5 @@ a.site-card:hover { border-color: var(--accent); }
 .structure fieldset { width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin: 0; }
 .level-head { display: flex; gap: 8px; margin-bottom: 8px; }
 .level-head button { white-space: nowrap; }
+.modal.confirm { width: min(420px, calc(100vw - 24px)); }
+.modal.confirm p { margin: 0 0 16px; }

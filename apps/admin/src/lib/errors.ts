@@ -9,6 +9,7 @@ const MESSAGES: Record<string, string> = {
   username_taken: "这个用户名已经有人用了，换一个",
   unknown_site: "这个工地不存在或已归档",
   unknown_employee: "有员工不存在或已停用",
+  ai_unavailable: "这里没有接 AI，请用「安排工作」等按钮手动操作",
   ai_refused: "AI 没有处理这句话，换个说法试试",
   ai_unparseable: "AI 的回答不完整，请再试一次",
   already_resolved: "这条提议已经处理过了",

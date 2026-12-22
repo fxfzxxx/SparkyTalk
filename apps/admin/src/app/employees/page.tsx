@@ -5,6 +5,7 @@ import { ROLE_LABELS, Role, type EmployeeRow } from "@sparkytalk/shared";
 import { useMe } from "@/components/AuthShell";
 import { Modal } from "@/components/Modal";
 import { api } from "@/lib/api";
+import { askConfirm } from "@/lib/confirm";
 import { errorText } from "@/lib/errors";
 import { splitNames } from "@/lib/format";
 
@@ -34,7 +35,7 @@ export default function EmployeesPage() {
   };
 
   async function setActive(p: EmployeeRow, active: boolean) {
-    if (!active && !confirm(`停用 ${p.name}？停用后立刻退出登录，也不能再被安排工作。历史记录会保留。`)) return;
+    if (!active && !(await askConfirm(`停用 ${p.name}？停用后立刻退出登录，也不能再被安排工作。历史记录会保留。`))) return;
     try {
       await api.updateEmployee(p.id, { active });
       load();

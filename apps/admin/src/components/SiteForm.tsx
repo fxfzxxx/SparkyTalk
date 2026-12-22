@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { Site } from "@sparkytalk/shared";
 import { api } from "@/lib/api";
+import { askConfirm } from "@/lib/confirm";
 import { errorText } from "@/lib/errors";
 import { splitNames } from "@/lib/format";
 import { Modal } from "./Modal";
@@ -47,7 +48,7 @@ export function SiteForm({
       const gone = site.levels.flatMap((l) => l.rooms).filter((r) => !kept.has(r.id));
       if (
         gone.length &&
-        !confirm(`会删除 ${gone.length} 个房间（${gone.map((r) => r.name).join("、")}）和它们的进度记录，确定吗？`)
+        !(await askConfirm(`会删除 ${gone.length} 个房间（${gone.map((r) => r.name).join("、")}）和它们的进度记录，确定吗？`))
       ) {
         return;
       }

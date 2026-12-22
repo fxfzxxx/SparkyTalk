@@ -14,6 +14,7 @@ import {
   type Stage,
 } from "@sparkytalk/shared";
 import { api } from "@/lib/api";
+import { askConfirm } from "@/lib/confirm";
 import { errorText } from "@/lib/errors";
 import { dayName, shortDate } from "@/lib/format";
 import { Modal } from "./Modal";
@@ -199,8 +200,8 @@ export function ScheduleForm({
               type="button"
               className="danger"
               disabled={busy}
-              onClick={() => {
-                if (confirm(`取消 ${entry.employeeName} ${shortDate(entry.date)} 去 ${entry.siteName} 的安排？`)) {
+              onClick={async () => {
+                if (await askConfirm(`取消 ${entry.employeeName} ${shortDate(entry.date)} 去 ${entry.siteName} 的安排？`)) {
                   void run(() => api.cancelSchedule(entry.id));
                 }
               }}

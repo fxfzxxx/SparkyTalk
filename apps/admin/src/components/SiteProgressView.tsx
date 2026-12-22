@@ -10,6 +10,7 @@ import {
   type Stage,
 } from "@sparkytalk/shared";
 import { api } from "@/lib/api";
+import { askConfirm } from "@/lib/confirm";
 import { errorText } from "@/lib/errors";
 
 const STAGES = Object.keys(STAGE_LABELS) as Stage[];
@@ -198,8 +199,8 @@ export function SiteProgressView({ site, onChanged }: { site: Site; onChanged: (
             <button
               className="link"
               aria-label={`删除 ${i.name}`}
-              onClick={() => {
-                if (confirm(`删除工作项「${i.name}」？`)) void run(() => api.deleteSiteItem(site.id, i.id), onChanged);
+              onClick={async () => {
+                if (await askConfirm(`删除工作项「${i.name}」？`)) void run(() => api.deleteSiteItem(site.id, i.id), onChanged);
               }}
             >
               ×

@@ -29,6 +29,7 @@
 端口冲突：admin 默认 3000，被占用时在 `apps/admin` 下跑 `pnpm exec next dev --port 3002`，并把该地址加进 `apps/api/.env` 的 `CORS_ORIGINS`。5432 被本机 Postgres 占用时，改 `DATABASE_URL` 的端口，`db:start` 会跟着用。
 - 已实现：员工/工地（含楼层房间、位置来源、围栏）、派工计划、计划变更日志、到场/离场事件、房间×阶段进度、工地工作项 + 备注、AI 提议（语音文字指令、蓝图解析）→ 确认后落库。每个 AI 操作都有对应的手动操作。
 - 后台页面：今天（计划 vs 实际）、排班（周表，手动增删改）、工地（列表 + 详情页，进度可直接点改，可粘贴坐标定位）、员工（增改、停用、开通登录）。弹窗用 `components/Modal.tsx`，API 错误用 `lib/errors.ts` 转成中文。
+- 可点击演示页：`pnpm --filter @sparkytalk/admin demo:build` 把真实后台界面 + 内存假数据（`apps/admin/demo/mock-api.ts`）打成一个 HTML，不需要服务器。加 API 方法时要同步补 mock（类型检查会报错提醒）。确认框用 `lib/confirm.ts`，不要用 `window.confirm`。
 - 排班有时段 `day/am/pm`：半天改派只动那半天，另一半保留（`apps/api/src/lib/schedule.ts`）。改人/工地/日期/时段会把旧记录标为 `moved` 并新建一条，写 `schedule_changes`。
 - 员工用 `active`、工地用 `archived` 软停用，不删历史；停用/归档的不进 AI 上下文，也不能排班。
 - API 测试 `apps/api/src/app.test.ts` 用 PGlite 跑真实迁移，新接口都要在这里加公司隔离用例。

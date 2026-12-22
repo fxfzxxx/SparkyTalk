@@ -16,6 +16,7 @@ import { ScheduleForm } from "@/components/ScheduleForm";
 import { SiteForm } from "@/components/SiteForm";
 import { SiteProgressView } from "@/components/SiteProgressView";
 import { api } from "@/lib/api";
+import { askConfirm } from "@/lib/confirm";
 import { errorText } from "@/lib/errors";
 import { dayName, shortDate } from "@/lib/format";
 
@@ -54,7 +55,7 @@ export default function SitePage() {
 
   async function setArchived(archived: boolean) {
     const warning = upcoming.length ? `还有 ${upcoming.length} 个未来的安排不会自动取消。` : "";
-    if (archived && !confirm(`归档这个工地？归档后不能再排班，可以随时恢复。${warning}`)) return;
+    if (archived && !(await askConfirm(`归档这个工地？归档后不能再排班，可以随时恢复。${warning}`))) return;
     try {
       await api.updateSite(id, { archived });
       load();
