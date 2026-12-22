@@ -85,6 +85,7 @@ export interface Me {
   companyId: string;
   name: string;
   role: Role;
+  companyName: string;
 }
 
 export interface ApiClientOptions {
@@ -184,7 +185,7 @@ export function createApiClient({
   return {
     /** Wrong username or password → ApiError 401; too many attempts → 429. */
     login: (username: string, password: string) =>
-      post<{ token: string; user: Me }>("/auth/login", { username, password }),
+      post<{ token: string; user: Omit<Me, "companyName"> }>("/auth/login", { username, password }),
     logout: () => post<{ ok: true }>("/auth/logout", {}),
     me: () => request<Me>("/v1/me"),
     employees: () => request<EmployeeRow[]>("/v1/employees"),

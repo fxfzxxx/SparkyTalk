@@ -14,16 +14,10 @@ import {
 import { ScheduleForm, type ScheduleDraft } from "@/components/ScheduleForm";
 import { Avatar, PageHead, siteColor } from "@/components/ui";
 import { api } from "@/lib/api";
+import { clashes } from "@/lib/attention";
 import { errorText } from "@/lib/errors";
-import { useDataChanged } from "@/lib/events";
+import { notifyDataChanged, useDataChanged } from "@/lib/events";
 import { dayName, shortDate } from "@/lib/format";
-
-/** Two entries clash unless one is the morning and the other the afternoon. */
-function clashes(entries: PlanRow[]) {
-  return entries.some((a, i) =>
-    entries.slice(i + 1).some((b) => a.period === "day" || b.period === "day" || a.period === b.period),
-  );
-}
 
 /** Week roster: people × days. */
 export default function SchedulePage() {
@@ -34,8 +28,7 @@ export default function SchedulePage() {
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ draft: ScheduleDraft; entry?: PlanRow } | null>(null);
   const [version, setVersion] = useState(0);
-  const reload = useCallback(() => setVersion((v) => v + 1), []);
-  useDataChanged(reload);
+  useDataChanged(useCallback(() => setVersion((v) => v + 1), []));
 
   useEffect(() => {
     let stale = false; // ignore a slow answer for a week the user has already left
@@ -58,23 +51,34 @@ export default function SchedulePage() {
 
   return (
     <>
-      <PageHead title="排班" meta={`${shortDate(week)} – ${shortDate(days[6]!)}`}>
-        <div className="segmented">
-          <button aria-label="上一周" onClick={() => setWeek(addDays(week, -7))}>
-            <ChevronLeft size={16} />
-          </button>
-          <button onClick={() => setWeek(startOfWeek(today))}>本周</button>
-          <button aria-label="下一周" onClick={() => setWeek(addDays(week, 7))}>
-            <ChevronRight size={16} />
-          </button>
-        </div>
+      <PageHead title="排班">
         <button onClick={() => setEditing({ draft: { date: today > week && today <= days[6]! ? today : week } })}>
           <Plus size={16} /> 安排工作
         </button>
       </PageHead>
       {error && <p className="error">{error}</p>}
       {plan && (
-        <section className="card flush scroll-x">
+        <section className="card flush">
+          <header className="card-head">
+            <div>
+              <h2>
+                {shortDate(week)} – {shortDate(days[6]!)}
+              </h2>
+              <p className="muted">点色块修改，点加号安排</p>
+            </div>
+            <div className="actions">
+              <button className="round" aria-label="上一周" onClick={() => setWeek(addDays(week, -7))}>
+                <ChevronLeft size={18} aria-hidden />
+              </button>
+              <button className="secondary" onClick={() => setWeek(startOfWeek(today))}>
+                本周
+              </button>
+              <button className="round" aria-label="下一周" onClick={() => setWeek(addDays(week, 7))}>
+                <ChevronRight size={18} aria-hidden />
+              </button>
+            </div>
+          </header>
+          <div className="scroll-x">
           <table className="roster">
             <thead>
               <tr>
@@ -132,6 +136,7 @@ export default function SchedulePage() {
               ))}
             </tbody>
           </table>
+          </div>
         </section>
       )}
       {editing && (
@@ -140,7 +145,7 @@ export default function SchedulePage() {
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
-            reload();
+            notifyDataChanged();
           }}
         />
       )}

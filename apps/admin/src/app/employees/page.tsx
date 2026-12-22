@@ -9,6 +9,7 @@ import { Avatar, Badge, PageHead } from "@/components/ui";
 import { api } from "@/lib/api";
 import { askConfirm } from "@/lib/confirm";
 import { errorText } from "@/lib/errors";
+import { notifyDataChanged, useDataChanged } from "@/lib/events";
 import { splitNames } from "@/lib/format";
 
 export default function EmployeesPage() {
@@ -29,18 +30,19 @@ export default function EmployeesPage() {
       .catch((err) => setError(errorText(err)));
   }, []);
   useEffect(load, [load]);
+  useDataChanged(load);
 
   const done = () => {
     setEditing(null);
     setLogin(null);
-    load();
+    notifyDataChanged();
   };
 
   async function setActive(p: EmployeeRow, active: boolean) {
     if (!active && !(await askConfirm(`停用 ${p.name}？停用后立刻退出登录，也不能再被安排工作。历史记录会保留。`))) return;
     try {
       await api.updateEmployee(p.id, { active });
-      load();
+      notifyDataChanged();
     } catch (err) {
       setError(errorText(err));
     }

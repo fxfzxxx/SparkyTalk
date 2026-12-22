@@ -7,11 +7,12 @@ import {
   SetSiteItemStatusInput,
   SetSiteLocationInput,
   UpdateSiteInput,
-  Stage,
+  siteProgressTotals,
   type SiteProgress,
   type SiteRow,
+  type Stage,
 } from "@sparkytalk/shared";
-import { and, count, desc, eq, inArray, isNull, max } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, max } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "../db/client";
@@ -31,25 +32,24 @@ async function ownSite(id: string, companyId: string) {
 export const siteRoutes = new Hono<AppEnv>()
   .get("/", async (c) => {
     const { companyId } = c.get("user");
-    const [list, counts] = await Promise.all([
+    const [list, cells] = await Promise.all([
       loadSites(db, companyId),
       db
-        .select({ siteId: levels.siteId, done: count() })
+        .select({ roomId: roomProgress.roomId, stage: roomProgress.stage })
         .from(roomProgress)
         .innerJoin(rooms, eq(rooms.id, roomProgress.roomId))
         .innerJoin(levels, eq(levels.id, rooms.levelId))
         .innerJoin(sites, eq(sites.id, levels.siteId))
-        .where(and(eq(sites.companyId, companyId), eq(roomProgress.status, "done")))
-        .groupBy(levels.siteId),
+        .where(and(eq(sites.companyId, companyId), eq(roomProgress.status, "done"))),
     ]);
-    const doneCells = new Map(counts.map((r) => [r.siteId, r.done]));
-    const rows: SiteRow[] = list.map((s) => ({
-      ...s,
-      progress: {
-        done: (doneCells.get(s.id) ?? 0) + s.items.filter((i) => i.status === "done").length,
-        total: s.levels.reduce((n, l) => n + l.rooms.length, 0) * Stage.options.length + s.items.length,
-      },
-    }));
+    const stages = new Map<string, Stage[]>();
+    for (const c of cells) stages.set(c.roomId, [...(stages.get(c.roomId) ?? []), c.stage]);
+    const rows: SiteRow[] = list.map((s) => {
+      const done = s.levels.flatMap((l) =>
+        l.rooms.flatMap((r) => (stages.get(r.id) ?? []).map((stage) => ({ roomId: r.id, stage }))),
+      );
+      return { ...s, progress: siteProgressTotals(s, done) };
+    });
     return c.json(rows);
   })
   .post("/", requireManager, zValidator("json", CreateSiteInput), async (c) => {

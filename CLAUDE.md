@@ -29,7 +29,8 @@
 端口冲突：admin 默认 3000，被占用时在 `apps/admin` 下跑 `pnpm exec next dev --port 3002`，并把该地址加进 `apps/api/.env` 的 `CORS_ORIGINS`。5432 被本机 Postgres 占用时，改 `DATABASE_URL` 的端口，`db:start` 会跟着用。
 - 已实现：员工/工地（含楼层房间、位置来源、围栏）、派工计划、计划变更日志、到场/离场事件、房间×阶段进度、工地工作项 + 备注、AI 提议（语音文字指令、蓝图解析）→ 确认后落库。每个 AI 操作都有对应的手动操作。
 - 后台页面：今天（计划 vs 实际）、排班（周表，手动增删改）、工地（列表 + 详情页，进度可直接点改，可粘贴坐标定位）、员工（增改、停用、开通登录）。表单用右侧抽屉 `components/Modal.tsx`，API 错误用 `lib/errors.ts` 转成中文。
-- 后台视觉规范（主流 CRM 风格）：样式全在 `apps/admin/src/app/globals.css`，公用组件在 `components/ui.tsx`（PageHead、Badge、Avatar、ProgressBar、Empty）。蓝色只用于操作和链接，绿/黄/红只表示状态，工地用 `siteColor()` 的固定颜色。图标用 `lucide-react`，不用 emoji；不加左侧彩条卡片、渐变。每页一个主按钮，其余用 `.secondary` / `.text`。AI 助手在右侧面板，AI 改了数据用 `lib/events.ts` 通知当前页面刷新。
+- 后台视觉规范（按用户草图，2026-12）：只做浅色主题。浅紫灰底 + 白色大圆角面板，按钮/标签/表头都是胶囊形；黑色 = 主操作和当前项，荧光绿 = 高亮、完成和 AI，红/米黄/橙 = 状态，工地用 `siteColor()` 的浅色块。字体 Geist + Geist Mono（数字）。样式全在 `apps/admin/src/app/globals.css`，公用组件在 `components/ui.tsx`。图标用 `lucide-react`，不用 emoji。每页一个黑色主按钮，其余用 `.secondary` / `.round` / `.text`。
+- 数据改动后调用 `notifyDataChanged()`（`lib/events.ts`），当前页面、侧栏数字和提醒会一起刷新。“需要处理”/铃铛/老板秘书的事项由 `lib/attention.ts` 的规则算出，不用 AI。
 - 可点击演示页：`pnpm --filter @sparkytalk/admin demo:build` 把真实后台界面 + 内存假数据（`apps/admin/demo/mock-api.ts`）打成一个 HTML，不需要服务器。加 API 方法时要同步补 mock（类型检查会报错提醒）。确认框用 `lib/confirm.ts`，不要用 `window.confirm`。
 - 排班有时段 `day/am/pm`：半天改派只动那半天，另一半保留（`apps/api/src/lib/schedule.ts`）。改人/工地/日期/时段会把旧记录标为 `moved` 并新建一条，写 `schedule_changes`。
 - 员工用 `active`、工地用 `archived` 软停用，不删历史；停用/归档的不进 AI 上下文，也不能排班。

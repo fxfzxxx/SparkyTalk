@@ -11,7 +11,7 @@ import { SiteForm } from "@/components/SiteForm";
 import { Badge, Empty, PageHead, ProgressBar, siteColor } from "@/components/ui";
 import { api } from "@/lib/api";
 import { errorText } from "@/lib/errors";
-import { useDataChanged } from "@/lib/events";
+import { notifyDataChanged, useDataChanged } from "@/lib/events";
 
 export default function SitesPage() {
   const router = useRouter();
@@ -127,7 +127,7 @@ export default function SitesPage() {
           <BlueprintUpload
             onCreated={() => {
               setCreating(null);
-              load();
+              notifyDataChanged();
             }}
           />
         </Modal>

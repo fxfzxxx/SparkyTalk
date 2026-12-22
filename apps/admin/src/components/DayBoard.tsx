@@ -51,7 +51,7 @@ export function DayBoard({
   const stayEnd = (s: Stay) => Math.min(to * 60, s.end ?? Math.max(now ?? 0, s.start + 45));
 
   return (
-    <section className="card flush scroll-x">
+    <div className="scroll-x">
       <div className="board" style={{ "--hours": hours.length } as React.CSSProperties}>
         <div className="board-row board-head">
           <span>员工</span>
@@ -93,7 +93,7 @@ export function DayBoard({
                   {stays.get(p.id)!.map((s, i) => (
                     <span
                       key={i}
-                      className={`stay ${siteColor(s.siteId)} ${s.end === null ? "open" : ""} ${isPlanned(p, s.siteId) ? "" : "off-plan"}`}
+                      className={`stay ${s.end === null ? "open" : ""} ${isPlanned(p, s.siteId) ? "" : "off-plan"}`}
                       style={span(s.start, stayEnd(s))}
                       title={`${s.siteName} ${clock(s.start)} – ${s.end === null ? "还在" : clock(s.end)}`}
                     >
@@ -121,6 +121,6 @@ export function DayBoard({
         <span><i className="key-actual" /> 实际在场</span>
         <span><i className="key-off" /> 计划外</span>
       </footer>
-    </section>
+    </div>
   );
 }

@@ -31,7 +31,7 @@ export function Modal({
     >
       <header className="panel-head">
         <h2>{title}</h2>
-        <button type="button" className="icon" aria-label="关闭" onClick={onClose}>
+        <button type="button" className="round" aria-label="关闭" onClick={onClose}>
           <X size={18} />
         </button>
       </header>

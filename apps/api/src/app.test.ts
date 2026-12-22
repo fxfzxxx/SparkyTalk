@@ -161,7 +161,9 @@ describe("employees", () => {
     expect((await call(boss, "PUT", login, { username: "Mike", password: "longenough" })).status).toBe(200);
     const session = await signIn("mike", "longenough");
     const mike = { id: body.id, token: session.body.token, companyId: boss.companyId };
-    expect((await call(mike, "GET", "/v1/me")).status).toBe(200);
+    const meResponse = await call(mike, "GET", "/v1/me");
+    expect(meResponse.status).toBe(200);
+    expect(meResponse.body.companyName).toBeTruthy();
 
     await call(boss, "PATCH", `/v1/employees/${mike.id}`, { active: false });
     expect((await call(mike, "GET", "/v1/me")).status).toBe(401);
@@ -285,7 +287,11 @@ describe("sites", () => {
     await call(worker, "PUT", `/v1/sites/${siteB}/progress`, {
       updates: [{ roomId: kitchen.id, stage: "prewire", status: "done" }],
     });
-    expect((await load()).progress).toEqual({ done: 2, total: 14 });
+    expect((await load()).progress).toEqual({
+      done: 2,
+      total: 14,
+      rooms: { prewire: 1, rough_in: 1, fit_off: 0, testing: 0, certification: 0, finished: 0 },
+    });
 
     // A room from another site can't be pulled in, and the failed edit changes nothing.
     const foreign = (await call(otherBoss, "GET", "/v1/sites")).body[0].levels[0].rooms[0].id;

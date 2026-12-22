@@ -6,6 +6,7 @@ import {
   STAGE_LABELS,
   addDays,
   nzDate,
+  siteProgressTotals,
   startOfWeek,
   type ApiClient,
   type EmployeeRow,
@@ -161,7 +162,7 @@ const rows = (match: (e: Entry) => boolean): PlanRow[] =>
 const noAi = async (): Promise<never> => {
   throw fail(503, "ai_unavailable");
 };
-const me = { id: "aaron", companyId: "demo", name: "Aaron Li", role: "owner" as const };
+const me = { id: "aaron", companyId: "demo", name: "Aaron Li", role: "owner" as const, companyName: "Harbour Electric" };
 
 const mock: ApiClient = {
   login: async () => ({ token: "demo", user: me }),
@@ -181,17 +182,12 @@ const mock: ApiClient = {
     return {};
   },
   sites: async () =>
-    sites.map((s) => {
-      const rooms = s.levels.flatMap((l) => l.rooms.map((r) => r.id));
-      const cells = progressOf(s.id).rooms.filter((r) => r.status === "done" && rooms.includes(r.roomId));
-      return structuredClone({
+    structuredClone(
+      sites.map((s) => ({
         ...s,
-        progress: {
-          done: cells.length + s.items.filter((i) => i.status === "done").length,
-          total: rooms.length * Object.keys(STAGE_LABELS).length + s.items.length,
-        },
-      });
-    }),
+        progress: siteProgressTotals(s, progressOf(s.id).rooms.filter((r) => r.status === "done")),
+      })),
+    ),
   createSite: async (input) => {
     const s = makeSite(id(), input);
     sites.push(s);

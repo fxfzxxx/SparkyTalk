@@ -2,23 +2,30 @@
 
 import { Building2, Search } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
-import { ROLE_LABELS, type EmployeeRow, type Site } from "@sparkytalk/shared";
-import { api } from "@/lib/api";
-import { Avatar } from "./ui";
+import { useEffect, useRef, useState } from "react";
+import { ROLE_LABELS } from "@sparkytalk/shared";
+import { Avatar } from "./Avatar";
+import { useOverview } from "./Overview";
 
 /** Finds sites and people by name, address or alias from any page. */
 export function GlobalSearch() {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
-  const [data, setData] = useState<{ sites: Site[]; staff: EmployeeRow[] } | null>(null);
+  const [shortcut, setShortcut] = useState("Ctrl K");
+  const input = useRef<HTMLInputElement>(null);
+  const data = useOverview();
 
-  const load = () => {
-    setOpen(true);
-    Promise.all([api.sites(), api.employees()])
-      .then(([sites, staff]) => setData({ sites, staff }))
-      .catch(() => undefined); // the page itself reports connection problems
-  };
+  useEffect(() => {
+    if (/Mac|iPhone|iPad/.test(navigator.platform)) setShortcut("⌘K");
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        input.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const q = query.trim().toLowerCase();
   const has = (...texts: (string | null)[]) => texts.some((t) => t?.toLowerCase().includes(q));
@@ -43,14 +50,16 @@ export function GlobalSearch() {
         aria-label="搜索工地或员工"
         placeholder="搜索工地、地址或员工"
         value={query}
-        onFocus={load}
+        ref={input}
+        onFocus={() => setOpen(true)}
         onChange={(e) => {
           setQuery(e.target.value);
           setOpen(true);
         }}
       />
+      <kbd aria-hidden>{shortcut}</kbd>
       {open && q && data && (
-        <div className="search-results">
+        <div className="popover">
           {sites.length > 0 && <h4>工地</h4>}
           {sites.map((s) => (
             <Link key={s.id} href={`/sites/${s.id}`} onClick={close}>

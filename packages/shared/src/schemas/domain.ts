@@ -107,9 +107,32 @@ export const Site = z.object({
 });
 export type Site = z.infer<typeof Site>;
 
-/** Site as listed by the API. Counts room × stage cells plus work items. */
+/** How many rooms are waiting on each stage; `finished` rooms have every stage done. */
+export type RoomsByStage = Record<Stage | "finished", number>;
+
+/** Site as listed by the API. `done`/`total` count room × stage cells plus work items. */
 export interface SiteRow extends Site {
-  progress: { done: number; total: number };
+  progress: { done: number; total: number; rooms: RoomsByStage };
+}
+
+/** Overall progress of a site from its finished room × stage cells. */
+export function siteProgressTotals(
+  site: Pick<Site, "levels" | "items">,
+  doneCells: { roomId: string; stage: Stage }[],
+): SiteRow["progress"] {
+  const stages = Stage.options;
+  const rooms: RoomsByStage = { prewire: 0, rough_in: 0, fit_off: 0, testing: 0, certification: 0, finished: 0 };
+  const doneByRoom = new Map<string, Set<Stage>>();
+  for (const c of doneCells) doneByRoom.set(c.roomId, (doneByRoom.get(c.roomId) ?? new Set()).add(c.stage));
+  let done = site.items.filter((i) => i.status === "done").length;
+  let total = site.items.length;
+  for (const room of site.levels.flatMap((l) => l.rooms)) {
+    const finished = doneByRoom.get(room.id) ?? new Set();
+    rooms[stages.find((s) => !finished.has(s)) ?? "finished"]++;
+    done += finished.size;
+    total += stages.length;
+  }
+  return { done, total, rooms };
 }
 
 export const CreateSiteInput = z.object({

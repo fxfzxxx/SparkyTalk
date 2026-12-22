@@ -13,6 +13,7 @@ import {
   type Site,
   type SiteRow,
 } from "@sparkytalk/shared";
+import { FloorPlan } from "@/components/FloorPlan";
 import { Modal } from "@/components/Modal";
 import { ScheduleForm } from "@/components/ScheduleForm";
 import { SiteForm } from "@/components/SiteForm";
@@ -21,7 +22,7 @@ import { Avatar, Badge, Empty, PageHead, ProgressBar } from "@/components/ui";
 import { api } from "@/lib/api";
 import { askConfirm } from "@/lib/confirm";
 import { errorText } from "@/lib/errors";
-import { useDataChanged } from "@/lib/events";
+import { notifyDataChanged, useDataChanged } from "@/lib/events";
 import { dayName, shortDate } from "@/lib/format";
 
 const SOURCE_LABEL: Record<NonNullable<Site["locationSource"]>, string> = {
@@ -57,7 +58,7 @@ export default function SitePage() {
 
   const saved = () => {
     setDialog(null);
-    load();
+    notifyDataChanged();
   };
 
   async function setArchived(archived: boolean) {
@@ -65,7 +66,7 @@ export default function SitePage() {
     if (archived && !(await askConfirm(`归档这个工地？归档后不能再排班，可以随时恢复。${warning}`))) return;
     try {
       await api.updateSite(id, { archived });
-      load();
+      notifyDataChanged();
     } catch (err) {
       setError(errorText(err));
     }
@@ -109,6 +110,9 @@ export default function SitePage() {
 
       <div className="record">
         <section className="card record-side">
+          <div className="record-art">
+            <FloorPlan site={site} />
+          </div>
           <h2>工地资料</h2>
           <dl className="facts">
             <dt>地址</dt>
@@ -195,7 +199,7 @@ export default function SitePage() {
               </div>
             )
           ) : (
-            <SiteProgressView site={site} view={tab} onChanged={load} />
+            <SiteProgressView site={site} view={tab} onChanged={notifyDataChanged} />
           )}
         </section>
       </div>

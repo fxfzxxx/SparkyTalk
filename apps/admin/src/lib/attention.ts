@@ -1,0 +1,98 @@
+import {
+  nzDate,
+  type EmployeeRow,
+  type LocalDate,
+  type PlanRow,
+  type SiteRow,
+  type VisitRow,
+} from "@sparkytalk/shared";
+import { shortDate } from "./format";
+import { clock, nzMinutes, toStays } from "./timeline";
+
+export interface AttentionItem {
+  id: string;
+  kind: "off-plan" | "missing" | "clash" | "no-location" | "idle";
+  title: string;
+  detail: string;
+  reason: string;
+  level: "high" | "medium" | "low";
+  href: string;
+}
+
+export const ATTENTION_LABEL: Record<AttentionItem["kind"], string> = {
+  "off-plan": "去了计划外工地",
+  missing: "没有到场",
+  clash: "时间重叠",
+  "no-location": "工地未定位",
+  idle: "没有安排",
+};
+
+const LEVELS = { high: 0, medium: 1, low: 2 };
+/** Minutes after midnight when someone with morning / afternoon work should have arrived. */
+const LATE = { morning: 9 * 60, afternoon: 13 * 60 };
+
+/** Two entries clash unless one is the morning and the other the afternoon. */
+export function clashes(entries: Pick<PlanRow, "period">[]) {
+  return entries.some((a, i) =>
+    entries.slice(i + 1).some((b) => a.period === "day" || b.period === "day" || a.period === b.period),
+  );
+}
+
+/** What the owner should look at for one day. Plain rules, no AI (CLAUDE.md §5). */
+export function attentionItems(input: {
+  date: LocalDate;
+  plan: PlanRow[];
+  visits: VisitRow[];
+  staff: EmployeeRow[];
+  sites: SiteRow[];
+  now?: Date;
+}): AttentionItem[] {
+  const { date, visits, staff, sites, now = new Date() } = input;
+  const plan = input.plan.filter((e) => e.status === "planned");
+  const today = nzDate(now);
+  const minutes = date < today ? 24 * 60 : date > today ? -1 : nzMinutes(now);
+  const items: AttentionItem[] = [];
+
+  for (const p of staff) {
+    const mine = plan.filter((e) => e.employeeId === p.id);
+    const stays = toStays(visits.filter((v) => v.employeeId === p.id));
+    const planned = [...new Set(mine.map((e) => e.siteName))].join("、");
+    const add = (item: Omit<AttentionItem, "id" | "title">) =>
+      items.push({ id: `${item.kind}-${p.id}`, title: p.name, ...item });
+
+    const off = stays.filter((s) => !mine.some((e) => e.siteId === s.siteId)).at(-1);
+    if (off) {
+      add({
+        kind: "off-plan",
+        detail: off.siteName,
+        reason: `${clock(off.start)} 到场，${planned ? `原计划 ${planned}` : "当天没有安排"}`,
+        level: "high",
+        href: "/schedule",
+      });
+    }
+    const due = mine.every((e) => e.period === "pm") ? LATE.afternoon : LATE.morning;
+    if (mine.length && !stays.length && minutes >= due) {
+      add({ kind: "missing", detail: planned, reason: `${shortDate(date)}还没有到场记录`, level: "high", href: "/schedule" });
+    }
+    if (clashes(mine)) {
+      add({ kind: "clash", detail: planned, reason: "同一时段排了两个工地", level: "medium", href: "/schedule" });
+    }
+    if (p.active && p.role === "worker" && !mine.length && !stays.length && date >= today) {
+      add({ kind: "idle", detail: "工人", reason: `${shortDate(date)}还没有排工`, level: "low", href: "/schedule" });
+    }
+  }
+  for (const s of sites) {
+    const count = new Set(plan.filter((e) => e.siteId === s.id).map((e) => e.employeeId)).size;
+    if (s.location || s.archived || !count) continue;
+    items.push({
+      id: `no-location-${s.id}`,
+      kind: "no-location",
+      title: s.displayName,
+      detail: s.officialAddress ?? s.legalDescription ?? "地址未填写",
+      reason: `安排了 ${count} 人，但不能自动记录到场`,
+      level: "medium",
+      href: `/sites/${s.id}`,
+    });
+  }
+  return items.sort((a, b) => LEVELS[a.level] - LEVELS[b.level]);
+}

@@ -1,5 +1,11 @@
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Avatar } from "./Avatar";
+import { GlobalSearch } from "./GlobalSearch";
+import { Notifications } from "./Notifications";
+
+export { Avatar };
 
 const hash = (text: string) => [...text].reduce((h, c) => (h * 31 + c.codePointAt(0)!) >>> 0, 7);
 
@@ -23,51 +29,46 @@ export function siteColor(siteId: string) {
   return `c${color}`;
 }
 
-/** "Mike Brown" → MB, "张伟" → 伟. */
-function initials(name: string) {
-  const words = name.trim().split(/\s+/);
-  if (/\p{Script=Han}/u.test(name)) return [...name.trim()].at(-1)!;
-  return (words[0]![0]! + (words.length > 1 ? words.at(-1)![0]! : "")).toUpperCase();
-}
-
-export function Avatar({ name }: { name: string }) {
-  return (
-    <span className="avatar" aria-hidden>
-      {initials(name)}
-    </span>
-  );
-}
-
 export type Tone = "neutral" | "good" | "warn" | "info" | "bad";
 
 export function Badge({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {
   return <span className={`badge ${tone}`}>{children}</span>;
 }
 
-/** Title bar of a page: optional breadcrumb, title with extras, actions on the right. */
+/** Top of a page: title on the left; search, notifications and the page's actions on the right. */
 export function PageHead({
   title,
   crumb,
   meta,
+  extra,
   children,
 }: {
   title: ReactNode;
   crumb?: { href: string; label: string };
   meta?: ReactNode;
+  /** Shown right next to the title. */
+  extra?: ReactNode;
   children?: ReactNode;
 }) {
   return (
     <header className="page-head">
-      <div>
+      <div className="page-title">
         {crumb && (
-          <nav className="crumb" aria-label="上级页面">
-            <Link href={crumb.href}>{crumb.label}</Link> /
-          </nav>
+          <Link className="round white" href={crumb.href} aria-label={`返回${crumb.label}`}>
+            <ArrowLeft size={18} aria-hidden />
+          </Link>
         )}
-        <h1>{title}</h1>
-        {meta && <div className="page-meta">{meta}</div>}
+        <div>
+          <h1>{title}</h1>
+          {meta && <div className="page-meta">{meta}</div>}
+        </div>
+        {extra}
       </div>
-      <div className="actions">{children}</div>
+      <div className="actions">
+        <GlobalSearch />
+        <Notifications />
+        {children}
+      </div>
     </header>
   );
 }

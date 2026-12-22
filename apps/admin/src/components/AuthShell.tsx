@@ -1,16 +1,14 @@
 "use client";
 
-import { Building2, CalendarDays, LayoutDashboard, LogOut, Sparkles, Users, X, Zap } from "lucide-react";
+import { Building2, CalendarDays, ChevronDown, ChevronRight, LayoutGrid, LogOut, PanelLeft, Sparkles, Users, X, Zap } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { ApiError, type Me } from "@sparkytalk/shared";
+import { createContext, useCallback, useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { ApiError, ROLE_LABELS, type Me } from "@sparkytalk/shared";
 import { api, getToken, setToken } from "@/lib/api";
-
 import { notifyDataChanged } from "@/lib/events";
 import { CommandBox } from "./CommandBox";
-import { GlobalSearch } from "./GlobalSearch";
-import { Avatar } from "./ui";
+import { OverviewProvider, useOverview } from "./Overview";
 
 type State = { status: "loading" } | { status: "signedOut" } | { status: "signedIn"; me: Me };
 
@@ -24,17 +22,20 @@ export function useMe(): Me {
 }
 
 const NAV = [
-  { href: "/", label: "今天", Icon: LayoutDashboard },
+  { href: "/", label: "今天", Icon: LayoutGrid },
   { href: "/schedule", label: "排班", Icon: CalendarDays },
   { href: "/sites", label: "工地", Icon: Building2 },
   { href: "/employees", label: "员工", Icon: Users },
 ];
 
+const AiPanelContext = createContext<() => void>(() => undefined);
+
+/** Opens the AI assistant panel. */
+export const useAiPanel = () => useContext(AiPanelContext);
+
 /** Shows the login form until the user signs in, then the navigation and the page. */
 export function AuthShell({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>({ status: "loading" });
-  const pathname = usePathname();
-  const [aiOpen, setAiOpen] = useState(false);
 
   useEffect(() => {
     if (!getToken()) {
@@ -61,61 +62,112 @@ export function AuthShell({ children }: { children: ReactNode }) {
 
   return (
     <MeContext value={me}>
-      <div className={`app ${aiOpen ? "with-ai" : ""}`}>
-        <aside className="sidebar">
-          <Logo />
-          <nav aria-label="主导航">
-            {me.role !== "worker" &&
-              NAV.map(({ href, label, Icon }) => {
-                const current = href === "/" ? pathname === "/" : pathname.startsWith(href);
-                return (
-                  <Link key={href} href={href} aria-current={current ? "page" : undefined}>
-                    <Icon size={18} aria-hidden />
-                    {label}
-                  </Link>
-                );
-              })}
-          </nav>
-        </aside>
-        <header className="topbar">
-          {me.role !== "worker" && (
-            <>
-              <GlobalSearch />
-              <button className="secondary ai-toggle" aria-expanded={aiOpen} onClick={() => setAiOpen(!aiOpen)}>
-                <Sparkles size={16} aria-hidden /> AI 助手
-              </button>
-            </>
-          )}
-          <span className="user-menu">
-            <Avatar name={me.name} />
-            <span className="user-name">{me.name}</span>
-            <button type="button" className="icon logout" aria-label="退出登录" title="退出登录" onClick={() => void logout()}>
-              <LogOut size={16} />
+      {me.role === "worker" ? (
+        <main className="login">
+          <div className="card">
+            <p>后台只给老板和办公室使用，工人请用手机 App。</p>
+            <button className="secondary" onClick={() => void logout()}>
+              退出登录
             </button>
-          </span>
-        </header>
-        {/* Keyed so each page starts scrolled to the top. */}
-        <main key={pathname}>
-          {me.role === "worker" ? (
-            <p className="card">后台只给老板和办公室使用，工人请用手机 App。</p>
-          ) : (
-            children
-          )}
+          </div>
         </main>
-        {me.role !== "worker" && (
-          // Hidden rather than removed, so closing the panel keeps the conversation.
-          <aside className="ai-panel" hidden={!aiOpen} aria-label="AI 助手">
-            <header className="panel-head">
-              <h2>AI 助手</h2>
-              <button type="button" className="icon" aria-label="关闭 AI 助手" onClick={() => setAiOpen(false)}>
-                <X size={18} />
-              </button>
-            </header>
-            <CommandBox onApplied={notifyDataChanged} />
-          </aside>
-        )}
-      </div>
+      ) : (
+        <OverviewProvider>
+          <Shell me={me} onLogout={() => void logout()}>
+            {children}
+          </Shell>
+        </OverviewProvider>
+      )}
     </MeContext>
+  );
+}
+
+function Shell({ me, onLogout, children }: { me: Me; onLogout: () => void; children: ReactNode }) {
+  const pathname = usePathname();
+  const overview = useOverview();
+  const [aiOpen, setAiOpen] = useState(false);
+  const [narrow, setNarrow] = useState(false);
+  const openAi = useCallback(() => setAiOpen(true), []);
+  const counts: Record<string, number | undefined> = {
+    "/sites": overview?.sites.filter((s) => !s.archived).length,
+    "/employees": overview?.staff.filter((p) => p.active).length,
+  };
+  const attention = overview?.attention.length ?? 0;
+
+  return (
+    <AiPanelContext value={openAi}>
+      <div className={`app ${aiOpen ? "with-ai" : ""} ${narrow ? "narrow" : ""}`}>
+        <aside className="sidebar">
+          <header>
+            <Logo />
+            <button
+              className="round"
+              aria-label={narrow ? "展开侧栏" : "收起侧栏"}
+              aria-expanded={!narrow}
+              onClick={() => setNarrow(!narrow)}
+            >
+              <PanelLeft size={17} aria-hidden />
+            </button>
+          </header>
+          <details className="account">
+            <summary>
+              <i aria-hidden>
+                <Zap size={18} />
+              </i>
+              <span>
+                {me.companyName}
+                <small>
+                  {me.name}，{ROLE_LABELS[me.role].zh}
+                </small>
+              </span>
+              <ChevronDown size={16} aria-hidden />
+            </summary>
+            <button className="text" onClick={onLogout}>
+              <LogOut size={16} aria-hidden /> 退出登录
+            </button>
+          </details>
+          <nav aria-label="主导航">
+            {NAV.map(({ href, label, Icon }) => {
+              const current = href === "/" ? pathname === "/" : pathname.startsWith(href);
+              return (
+                <Link key={href} href={href} aria-label={label} title={label} aria-current={current ? "page" : undefined}>
+                  <Icon size={19} aria-hidden />
+                  <span>{label}</span>
+                  {counts[href] !== undefined && <b className="mono">{counts[href]}</b>}
+                </Link>
+              );
+            })}
+          </nav>
+          <div className="ai-card">
+            <div>
+              <i aria-hidden>
+                <Sparkles size={18} />
+              </i>
+              <span>
+                AI 助手
+                <small>一句话排工</small>
+              </span>
+              <button role="switch" aria-checked={aiOpen} aria-label="打开 AI 助手" onClick={() => setAiOpen(!aiOpen)} />
+            </div>
+            <Link href="/">
+              {attention ? `今天 ${attention} 件事要处理` : "今天没有要处理的事"} <ChevronRight size={16} aria-hidden />
+            </Link>
+          </div>
+        </aside>
+        {/* Keyed so each page starts scrolled to the top. */}
+        <main key={pathname}>{children}</main>
+        {/* Hidden rather than removed, so closing the panel keeps the conversation. */}
+        <aside className="ai-panel" hidden={!aiOpen} aria-label="AI 助手">
+          <header className="panel-head">
+            <h2>AI 助手</h2>
+            <button type="button" className="round" aria-label="关闭 AI 助手" onClick={() => setAiOpen(false)}>
+              <X size={18} aria-hidden />
+            </button>
+          </header>
+          <CommandBox onApplied={notifyDataChanged} />
+        </aside>
+      </div>
+    </AiPanelContext>
   );
 }
 
@@ -123,7 +175,10 @@ function Logo() {
   return (
     <span className="logo">
       <i aria-hidden>
-        <Zap size={16} fill="currentColor" />
+        <b />
+        <b />
+        <b />
+        <b />
       </i>
       SparkyTalk
     </span>
@@ -141,9 +196,9 @@ function LoginForm({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
     setBusy(true);
     setError(null);
     try {
-      const { token, user } = await api.login(username, password);
+      const { token } = await api.login(username, password);
       setToken(token);
-      onSignedIn(user);
+      onSignedIn(await api.me());
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) setError("用户名或密码不对");
       else if (err instanceof ApiError && err.status === 429) setError("尝试次数太多，请 15 分钟后再试");
