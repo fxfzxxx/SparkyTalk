@@ -8,7 +8,7 @@ import type { SiteRow } from "@sparkytalk/shared";
 import { BlueprintUpload } from "@/components/BlueprintUpload";
 import { Modal } from "@/components/Modal";
 import { SiteForm } from "@/components/SiteForm";
-import { Badge, Empty, PageHead, ProgressBar, siteColor } from "@/components/ui";
+import { Badge, Empty, PageHead, ProgressBar, Tabs, siteColor } from "@/components/ui";
 import { api } from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { notifyDataChanged, useDataChanged } from "@/lib/events";
@@ -54,14 +54,14 @@ export default function SitesPage() {
       {error && <p className="error">{error}</p>}
       <section className="card flush">
         <div className="toolbar">
-          <div className="tabs">
+          <Tabs>
             <button aria-pressed={!archived} onClick={() => setArchived(false)}>
               进行中 <span>{count(false)}</span>
             </button>
             <button aria-pressed={archived} onClick={() => setArchived(true)}>
               已归档 <span>{count(true)}</span>
             </button>
-          </div>
+          </Tabs>
           <label className="filter">
             <Search size={15} aria-hidden />
             <input

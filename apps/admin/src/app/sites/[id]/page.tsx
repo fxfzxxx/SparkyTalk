@@ -18,7 +18,7 @@ import { Modal } from "@/components/Modal";
 import { ScheduleForm } from "@/components/ScheduleForm";
 import { SiteForm } from "@/components/SiteForm";
 import { SiteProgressView } from "@/components/SiteProgressView";
-import { Avatar, Badge, Empty, PageHead, ProgressBar } from "@/components/ui";
+import { Avatar, Badge, Empty, PageHead, ProgressBar, Tabs } from "@/components/ui";
 import { api } from "@/lib/api";
 import { askConfirm } from "@/lib/confirm";
 import { errorText } from "@/lib/errors";
@@ -147,7 +147,7 @@ export default function SitePage() {
 
         <section className="card flush record-main">
           <div className="toolbar">
-            <div className="tabs">
+            <Tabs>
               <button aria-pressed={tab === "progress"} onClick={() => setTab("progress")}>
                 施工进度
               </button>
@@ -157,8 +157,9 @@ export default function SitePage() {
               <button aria-pressed={tab === "notes"} onClick={() => setTab("notes")}>
                 备注
               </button>
-            </div>
+            </Tabs>
           </div>
+          <div key={tab} className="tab-body">
           {tab === "schedule" ? (
             upcoming.length === 0 ? (
               <Empty title="未来 4 周还没有安排" />
@@ -201,6 +202,7 @@ export default function SitePage() {
           ) : (
             <SiteProgressView site={site} view={tab} onChanged={notifyDataChanged} />
           )}
+          </div>
         </section>
       </div>
 

@@ -1,6 +1,9 @@
+"use client";
+
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { useCountUp, useSlidingPill } from "@/lib/motion";
 import { Avatar } from "./Avatar";
 import { GlobalSearch } from "./GlobalSearch";
 import { Notifications } from "./Notifications";
@@ -71,6 +74,20 @@ export function PageHead({
       </div>
     </header>
   );
+}
+
+/** Row of buttons with `aria-pressed`; the black pill slides to the pressed one. */
+export function Tabs({ children }: { children: ReactNode }) {
+  return (
+    <div className="tabs pill-track" ref={useSlidingPill<HTMLDivElement>()}>
+      {children}
+    </div>
+  );
+}
+
+/** A number that counts up to its value. */
+export function Count({ value }: { value: number }) {
+  return <>{useCountUp(value)}</>;
 }
 
 export function ProgressBar({ done, total }: { done: number; total: number }) {

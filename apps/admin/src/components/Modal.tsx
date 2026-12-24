@@ -1,7 +1,8 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { playExit } from "@/lib/motion";
 
 /** Side panel for forms. Native <dialog>: Esc closes it and focus stays inside. */
 export function Modal({
@@ -14,10 +15,14 @@ export function Modal({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current;
-    dialog?.showModal();
-    return () => dialog?.close();
+    if (!dialog) return;
+    dialog.showModal();
+    return () => {
+      playExit(dialog);
+      dialog.close();
+    };
   }, []);
   return (
     <dialog

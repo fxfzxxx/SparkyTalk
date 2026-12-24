@@ -1,3 +1,5 @@
+import { playExit } from "./motion";
+
 /** In-app replacement for window.confirm(), which some browsers and embedded views block. */
 export function askConfirm(message: string): Promise<boolean> {
   return new Promise((resolve) => {
@@ -20,6 +22,7 @@ export function askConfirm(message: string): Promise<boolean> {
     button("确定", "ok", "");
     dialog.append(text, actions);
     dialog.onclose = () => {
+      playExit(dialog);
       dialog.remove();
       resolve(dialog.returnValue === "ok");
     };

@@ -7,6 +7,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type FormE
 import { ApiError, ROLE_LABELS, type Me } from "@sparkytalk/shared";
 import { api, getToken, setToken } from "@/lib/api";
 import { notifyDataChanged } from "@/lib/events";
+import { useSlidingPill } from "@/lib/motion";
 import { CommandBox } from "./CommandBox";
 import { OverviewProvider, useOverview } from "./Overview";
 
@@ -85,6 +86,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
 function Shell({ me, onLogout, children }: { me: Me; onLogout: () => void; children: ReactNode }) {
   const pathname = usePathname();
   const overview = useOverview();
+  const navRef = useSlidingPill<HTMLElement>();
   const [aiOpen, setAiOpen] = useState(false);
   const [narrow, setNarrow] = useState(false);
   const openAi = useCallback(() => setAiOpen(true), []);
@@ -126,7 +128,7 @@ function Shell({ me, onLogout, children }: { me: Me; onLogout: () => void; child
               <LogOut size={16} aria-hidden /> 退出登录
             </button>
           </details>
-          <nav aria-label="主导航">
+          <nav className="pill-track" ref={navRef} aria-label="主导航">
             {NAV.map(({ href, label, Icon }) => {
               const current = href === "/" ? pathname === "/" : pathname.startsWith(href);
               return (

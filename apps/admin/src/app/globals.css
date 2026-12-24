@@ -20,6 +20,7 @@
   --blue: #b4d3ee;
   --radius: 28px;
   --shadow: 0 16px 48px rgba(18, 17, 23, 0.16);
+  --ease: cubic-bezier(0.22, 0.8, 0.24, 1);
   --mono: "Geist Mono Variable", ui-monospace, Menlo, monospace;
   color-scheme: only light;
 }
@@ -117,10 +118,14 @@ input[type="date"] { width: auto; height: 40px; min-height: 40px; border-radius:
 input[type="checkbox"] { width: 18px; min-height: 18px; height: 18px; margin: 0; accent-color: var(--ink); }
 
 /* Shell */
-.app { display: grid; flex: 1; min-height: 0; grid-template: "nav main" minmax(0, 1fr) / 264px minmax(0, 1fr); }
-.app.narrow { grid-template-columns: 92px minmax(0, 1fr); }
-.app.with-ai { grid-template: "nav main ai" minmax(0, 1fr) / 264px minmax(0, 1fr) 372px; }
-.app.with-ai.narrow { grid-template-columns: 92px minmax(0, 1fr) 372px; }
+.app {
+  --nav-w: 264px; --ai-w: 0px;
+  display: grid; flex: 1; min-height: 0; overflow: hidden;
+  grid-template: "nav main ai" minmax(0, 1fr) / var(--nav-w) minmax(0, 1fr) var(--ai-w);
+  transition: grid-template-columns 0.3s var(--ease);
+}
+.app.narrow { --nav-w: 92px; }
+.app.with-ai { --ai-w: 372px; }
 .sidebar {
   grid-area: nav; display: flex; flex-direction: column; gap: 14px; min-height: 0; margin: 14px 0 14px 14px; padding: 14px;
   overflow-y: auto; background: var(--surface); border-radius: var(--radius);
@@ -151,7 +156,7 @@ input[type="checkbox"] { width: 18px; min-height: 18px; height: 18px; margin: 0;
 .ai-card > a { display: flex; align-items: center; justify-content: space-between; height: 38px; padding: 0 12px 0 16px; font-size: 13.5px; font-weight: 500; background: var(--surface); border-radius: 19px; }
 button[role="switch"] { position: relative; width: 46px; min-height: 28px; padding: 0; background: #a9c74b; border-radius: 14px; }
 button[role="switch"]:hover:not(:disabled) { background: #9cba3e; }
-button[role="switch"]::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: translate 0.15s; }
+button[role="switch"]::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: translate 0.2s var(--ease); }
 button[role="switch"][aria-checked="true"]:not(:disabled) { background: var(--ink); }
 button[role="switch"][aria-checked="true"]::after { translate: 18px 0; }
 main {
@@ -433,7 +438,7 @@ dialog::backdrop { background: rgba(18, 17, 23, 0.4); }
 .dropzone:hover { border-color: var(--ink); }
 
 /* AI assistant */
-.ai-panel { grid-area: ai; display: flex; flex-direction: column; min-height: 0; margin: 14px 14px 14px 0; overflow: hidden; background: var(--surface); border-radius: var(--radius); }
+.ai-panel { grid-area: ai; display: flex; flex-direction: column; width: 358px; min-height: 0; margin: 14px 14px 14px 0; overflow: hidden; background: var(--surface); border-radius: var(--radius); }
 .ai-panel[hidden] { display: none; }
 .assistant { display: flex; flex: 1; flex-direction: column; min-height: 0; gap: 12px; padding: 0 18px 4px; overflow-y: auto; }
 .assistant form { position: sticky; bottom: -4px; display: grid; gap: 10px; justify-items: end; margin-top: auto; padding: 12px 0 14px; background: var(--surface); }
@@ -477,7 +482,75 @@ summary { cursor: pointer; }
 .login label { display: grid; gap: 6px; font-size: 13.5px; font-weight: 500; }
 .login label input { font-size: 14px; font-weight: 400; }
 
-@media (prefers-reduced-motion: reduce) { .spin { animation: none; } button[role="switch"]::after { transition: none; } }
+/* Motion: short, and only to show what changed or where something came from. */
+@property --done { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
+@keyframes rise { from { opacity: 0; translate: 0 14px; } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes pop { from { opacity: 0; scale: 0.96; translate: 0 -6px; } }
+@keyframes slide-in { from { opacity: 0; translate: 48px 0; } }
+@keyframes slide-out { to { opacity: 0; translate: 48px 0; } }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes grow { from { width: 0; } }
+@keyframes reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+
+button, a, .badge, .chip, input, textarea, select, .list td, .dropzone {
+  transition: background-color 0.18s, color 0.18s, border-color 0.18s, filter 0.18s, scale 0.18s var(--ease);
+}
+button:active:not(:disabled), a.round:active { scale: 0.96; }
+button svg, a svg { transition: translate 0.2s var(--ease), rotate 0.2s var(--ease); }
+a.round:hover .lucide-arrow-up-right { translate: 2px -2px; }
+a.round:hover .lucide-arrow-left { translate: -2px 0; }
+a:hover > .lucide-chevron-right { translate: 3px 0; }
+.account[open] summary > svg { rotate: 180deg; }
+.account summary > svg { transition: rotate 0.2s var(--ease); }
+.account button { animation: pop 0.2s var(--ease) backwards; }
+
+/* The black pill slides to the current item; until it is measured the item has its own. */
+.pill-track { position: relative; isolation: isolate; }
+.pill-track[data-pill]::before {
+  content: ""; position: absolute; z-index: -1; top: 0; left: 0; width: var(--w); height: var(--h); translate: var(--x) var(--y);
+  background: var(--ink); border-radius: 23px; transition: translate 0.3s var(--ease), width 0.3s var(--ease), height 0.3s var(--ease);
+}
+.pill-track[data-pill] > :is([aria-pressed="true"], [aria-current="page"]) { background: none; }
+
+/* A page's panels arrive one after another. "backwards" leaves no transform behind, which
+   would trap the search and notification popovers under later panels. */
+main > :not(.home-top, .home-mid), .home-top > *, .home-main > *, .home-side > *, .record > *, .login > * { animation: rise 0.45s var(--ease) backwards; }
+main > .page-head { animation-name: fade; }
+main > :nth-child(3), .home-top > :nth-child(2), .record > :nth-child(2) { animation-delay: 0.06s; }
+.home-main > *, .home-side > * { animation-delay: 0.12s; }
+.home-main > :nth-child(2), .home-side > :nth-child(2) { animation-delay: 0.18s; }
+main > .error { animation: pop 0.2s var(--ease) backwards; }
+.tab-body { animation: rise 0.3s var(--ease) backwards; }
+.list tbody tr { animation: fade 0.3s backwards; }
+.shift, .notes li, .chat-turn, .ai-progress, .proposal { animation: rise 0.3s var(--ease) backwards; }
+.plan { animation: fade 0.3s backwards; }
+.stay { animation: reveal 0.6s 0.2s var(--ease) backwards; }
+.now { animation: fade 0.4s 0.6s backwards; }
+
+/* Amounts grow into place and move when they change. */
+.bar span { animation: grow 0.7s var(--ease) backwards; transition: width 0.5s var(--ease); }
+.pipeline li { transition: flex-grow 0.5s var(--ease); }
+.pipeline li::before, .path li::before { transition: background-color 0.3s; animation: reveal 0.6s 0.15s var(--ease) backwards; }
+.floor-level > span { transition: --done 0.6s var(--ease); }
+.gauge line { transition: stroke 0.2s; }
+
+.popover { transform-origin: top right; animation: pop 0.18s var(--ease) backwards; }
+.panel { animation: slide-in 0.3s var(--ease) backwards; }
+.confirm { animation: pop 0.2s var(--ease) backwards; }
+dialog::backdrop { animation: fade 0.25s backwards; }
+.ai-panel { transition: opacity 0.25s, translate 0.3s var(--ease), display 0.3s allow-discrete; }
+.ai-panel[hidden] { opacity: 0; translate: 48px 0; }
+@starting-style { .ai-panel:not([hidden]) { opacity: 0; translate: 48px 0; } }
+/* Copy of a dialog that has just closed (lib/motion.ts). */
+.ghost { position: fixed; inset: 0; z-index: 30; display: flex; background: rgba(18, 17, 23, 0.4); animation: fade-out 0.2s forwards; }
+.ghost > * { background: var(--surface); box-shadow: var(--shadow); }
+.ghost > .panel { display: flex; flex-direction: column; animation: slide-out 0.2s ease-in forwards; }
+.ghost > .confirm { margin: auto; animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after, ::backdrop { animation: none !important; transition: none !important; }
+}
 
 .narrow .sidebar :is(.logo, .account summary span, .account summary > svg, nav span, nav b, .ai-card span, .ai-card > a) { display: none; }
 .narrow .sidebar > header { justify-content: center; padding: 0; }
@@ -490,9 +563,8 @@ summary { cursor: pointer; }
 .ai-card:has(button:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 @media (max-width: 1320px) {
-  .app.with-ai { grid-template: "nav main" minmax(0, 1fr) / 264px minmax(0, 1fr); }
-  .app.with-ai.narrow { grid-template-columns: 92px minmax(0, 1fr); }
-  .ai-panel { position: fixed; inset: 0 0 0 auto; z-index: 20; width: min(380px, calc(100vw - 28px)); box-shadow: var(--shadow); }
+  .app.with-ai { --ai-w: 0px; }
+  .ai-panel { position: fixed; margin: 14px; inset: 0 0 0 auto; z-index: 20; width: min(372px, calc(100vw - 28px)); box-shadow: var(--shadow); }
 }
 @media (max-width: 1180px) {
   .home-top, .home-mid { grid-template-columns: minmax(0, 1fr); }
@@ -501,7 +573,7 @@ summary { cursor: pointer; }
   .record-side { order: 1; }
 }
 @media (max-width: 800px) {
-  .app, .app.with-ai, .app.narrow, .app.with-ai.narrow { grid-template: "main" minmax(0, 1fr) "nav" auto / minmax(0, 1fr); }
+  .app { grid-template: "main" minmax(0, 1fr) "nav" auto / minmax(0, 1fr); }
   .sidebar { flex-direction: row; align-items: center; gap: 6px; margin: 0; padding: 8px 12px; overflow: visible; border-radius: 24px 24px 0 0; box-shadow: 0 -4px 20px rgba(18, 17, 23, 0.06); }
   .sidebar > header, .account, .ai-card span, .ai-card > a { display: none; }
   .sidebar nav { flex: 1; grid-auto-flow: column; grid-auto-columns: 1fr; }

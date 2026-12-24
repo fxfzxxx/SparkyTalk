@@ -18,7 +18,7 @@ import { FloorPlan } from "@/components/FloorPlan";
 import { Gauge } from "@/components/Gauge";
 import { useOverview } from "@/components/Overview";
 import { ScheduleForm } from "@/components/ScheduleForm";
-import { Badge, Empty, PageHead, ProgressBar } from "@/components/ui";
+import { Badge, Count, Empty, PageHead, ProgressBar, Tabs } from "@/components/ui";
 import { api } from "@/lib/api";
 import { ATTENTION_LABEL, attentionItems } from "@/lib/attention";
 import { errorText } from "@/lib/errors";
@@ -177,7 +177,7 @@ export default function BoardPage() {
         <section className="card overview">
           <header className="card-head">
             <h2>概览</h2>
-            <div className="tabs">
+            <Tabs>
               {[
                 { d: addDays(today, -1), label: "昨天" },
                 { d: today, label: "今天" },
@@ -187,13 +187,13 @@ export default function BoardPage() {
                   {label}
                 </button>
               ))}
-            </div>
+            </Tabs>
           </header>
           <dl className="stats">
             {stats.map((s) => (
               <div key={s.label}>
                 <dt>{s.label}</dt>
-                <dd>{data ? (s.value ?? "—") : ""}</dd>
+                <dd>{data ? s.value === null ? "—" : <Count value={s.value} /> : ""}</dd>
                 <small>{s.note}</small>
               </div>
             ))}
