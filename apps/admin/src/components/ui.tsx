@@ -1,5 +1,6 @@
 "use client";
 
+import { siteColorIndex } from "@sparkytalk/shared";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -10,27 +11,8 @@ import { Notifications } from "./Notifications";
 
 export { Avatar };
 
-const hash = (text: string) => [...text].reduce((h, c) => (h * 31 + c.codePointAt(0)!) >>> 0, 7);
-
-const COLORS = 8;
-const colorOf = new Map<string, number>();
-
-/**
- * The same site has the same colour on every screen (classes c0–c7 in globals.css).
- * Starts from a hash of the id and moves on if another site already has that colour.
- */
-export function siteColor(siteId: string) {
-  let color = colorOf.get(siteId);
-  if (color === undefined) {
-    const first = hash(siteId) % COLORS;
-    const taken = new Set(colorOf.values());
-    color = first;
-    for (let i = 0; i < COLORS && taken.has(color); i++) color = (first + i + 1) % COLORS;
-    if (taken.size === COLORS) color = first;
-    colorOf.set(siteId, color);
-  }
-  return `c${color}`;
-}
+/** Class c0–c7 in globals.css (the same values as SITE_COLORS). */
+export const siteColor = (siteId: string) => `c${siteColorIndex(siteId)}`;
 
 export type Tone = "neutral" | "good" | "warn" | "info" | "bad";
 

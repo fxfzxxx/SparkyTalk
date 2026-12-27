@@ -1,7 +1,16 @@
 "use client";
 
-import { PERIOD_LABELS, nzDate, type LocalDate, type PlanRow, type VisitRow } from "@sparkytalk/shared";
-import { clock, nzMinutes, toStays, type Stay } from "@/lib/timeline";
+import {
+  PERIOD_LABELS,
+  clock,
+  nzDate,
+  nzMinutes,
+  toStays,
+  type LocalDate,
+  type PlanRow,
+  type VisitRow,
+  type Stay,
+} from "@sparkytalk/shared";
 import { Avatar, Badge, siteColor, type Tone } from "./ui";
 
 export interface PersonDay {

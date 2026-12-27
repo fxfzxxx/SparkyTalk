@@ -28,18 +28,22 @@
 
 端口冲突：admin 默认 3000，被占用时在 `apps/admin` 下跑 `pnpm exec next dev --port 3002`，并把该地址加进 `apps/api/.env` 的 `CORS_ORIGINS`。5432 被本机 Postgres 占用时，改 `DATABASE_URL` 的端口，`db:start` 会跟着用。
 - 已实现：员工/工地（含楼层房间、位置来源、围栏）、派工计划、计划变更日志、到场/离场事件、房间×阶段进度、工地工作项 + 备注、AI 提议（语音文字指令、蓝图解析）→ 确认后落库。每个 AI 操作都有对应的手动操作。
-- 后台页面：今天（计划 vs 实际）、排班（周表，手动增删改）、工地（列表 + 详情页，进度可直接点改，可粘贴坐标定位）、员工（增改、停用、开通登录）。表单用右侧抽屉 `components/Modal.tsx`，API 错误用 `lib/errors.ts` 转成中文。
+- 后台页面：今天（计划 vs 实际）、排班（周表，手动增删改）、工地（列表 + 详情页，进度可直接点改，可粘贴坐标定位）、员工（增改、停用、开通登录）。表单用右侧抽屉 `components/Modal.tsx`，API 错误用 shared 的 `errorText()` 转成中文。
 - 后台视觉规范（按用户草图，2026-12）：只做浅色主题。浅紫灰底 + 白色大圆角面板，按钮/标签/表头都是胶囊形；黑色 = 主操作和当前项，荧光绿 = 高亮、完成和 AI，红/米黄/橙 = 状态，工地用 `siteColor()` 的浅色块。字体 Geist + Geist Mono（数字）。样式全在 `apps/admin/src/app/globals.css`，公用组件在 `components/ui.tsx`。图标用 `lucide-react`，不用 emoji。每页一个黑色主按钮，其余用 `.secondary` / `.round` / `.text`。
 - 后台动画：集中在 `globals.css` 的 Motion 一节，短（0.15–0.6 秒）且只用来说明变化；滑动胶囊、数字滚动、弹窗退场在 `lib/motion.ts`。标签页用 `components/ui.tsx` 的 `Tabs`。必须尊重系统的“减少动态效果”。
-- 数据改动后调用 `notifyDataChanged()`（`lib/events.ts`），当前页面、侧栏数字和提醒会一起刷新。“需要处理”/铃铛/老板秘书的事项由 `lib/attention.ts` 的规则算出，不用 AI。
+- 数据改动后调用 `notifyDataChanged()`（`lib/events.ts`），当前页面、侧栏数字和提醒会一起刷新。“需要处理”/铃铛/老板秘书的事项由 shared 的 `attention.ts` 规则算出，不用 AI。
 - 可点击演示页：`pnpm --filter @sparkytalk/admin demo:build` 把真实后台界面 + 内存假数据（`apps/admin/demo/mock-api.ts`）打成一个 HTML，不需要服务器。加 API 方法时要同步补 mock（类型检查会报错提醒）。确认框用 `lib/confirm.ts`，不要用 `window.confirm`。
 - 排班有时段 `day/am/pm`：半天改派只动那半天，另一半保留（`apps/api/src/lib/schedule.ts`）。改人/工地/日期/时段会把旧记录标为 `moved` 并新建一条，写 `schedule_changes`。
 - 员工用 `active`、工地用 `archived` 软停用，不删历史；停用/归档的不进 AI 上下文，也不能排班。
 - API 测试 `apps/api/src/app.test.ts` 用 PGlite 跑真实迁移，新接口都要在这里加公司隔离用例。
 - AI：`packages/ai`，模型常量在 `client.ts`；用 structured outputs（zod schema 在 `packages/shared/src/schemas/ai.ts`）；prompt 带版本号，所有输入输出存 `ai_proposals` 表。
-- 手机端：Expo Router，页面在 `apps/mobile/src/app/`（今天 / 说话 / 我）；地理围栏在 `src/lib/geofence.ts`，需 dev build，Expo Go 不支持。改 Expo 相关代码前先读 `apps/mobile/AGENTS.md`。
-- 产品路线（2026-12 定）：① 后台能完整手动操作（已完成）→ ② 手机端完整：工地详情、改进度、离场打卡、离线队列、老板首页 → ③ 开票 + 催收 → ④ 打磨：语音录音、推送、中英文、新用户引导。AI 报价、收据识别、Xero 之后再做。
-- 待做：正式 Auth（手机号验证码、邀请）、语音录音 + STT（目前只能输入文字）、离线队列、推送通知、确认卡片上直接修正未匹配的人/工地。
+- 手机端：Expo Router，页面在 `apps/mobile/src/app/`：`login`、`(tabs)/` 今天（工人 / 老板两种首页）· 工地 · AI · 我、`site/[id]`。风格同后台，颜色在 `src/lib/theme.ts`，公用组件在 `src/components/ui.tsx`。地理围栏在 `src/lib/geofence.ts`，需 dev build，Expo Go 不支持。改 Expo 相关代码前先读 `apps/mobile/AGENTS.md`。
+- 手机端所有写操作都走离线队列 `outbox.add()`（`packages/shared/src/outbox.ts`，有测试；手机端接线在 `src/lib/data.ts`），不要直接调写接口。先存手机，有网按顺序上传；界面 = 上次服务器数据 + 未上传记录。打卡和备注带手机生成的 id，重传不会重复。
+- 手机端进度按“阶段 × 楼层”点（没开始 / 在做 / 完成），个别房间单独勾，改错用“撤销”，不弹确认框。底层仍按房间 × 阶段存。
+- 手机演示页：`pnpm --filter @sparkytalk/mobile demo:build` 把真实手机界面打成一个 HTML（`apps/mobile/demo/`），和后台演示共用 `apps/admin/demo/mock-api.ts`，可切换工人 / 老板、模拟没信号。
+- 两端共用的规则在 `packages/shared`：`attention.ts`（需要处理）、`timeline.ts`（到离场配对）、`errors.ts`（错误转中文）、`site-color.ts`。
+- 产品路线（2026-12 定）：① 后台能完整手动操作（已完成）→ ② 手机端完整：工地详情、改进度、离场打卡、离线队列、老板首页（代码已完成，待真机测试）→ ③ 开票 + 催收 → ④ 打磨：语音录音、推送、中英文、新用户引导。AI 报价、收据识别、Xero 之后再做。
+- 待做：正式 Auth（手机号验证码、邀请）、语音录音 + STT（目前只能输入文字）、推送通知、手机上手动排班、确认卡片上直接修正未匹配的人/工地。
 
 ## 技术栈与部署
 

@@ -1,9 +1,14 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { nzDate, type EmployeeRow, type SiteRow } from "@sparkytalk/shared";
+import {
+  attentionItems,
+  nzDate,
+  type EmployeeRow,
+  type SiteRow,
+  type AttentionItem,
+} from "@sparkytalk/shared";
 import { api } from "@/lib/api";
-import { attentionItems, type AttentionItem } from "@/lib/attention";
 import { useDataChanged } from "@/lib/events";
 
 interface Overview {

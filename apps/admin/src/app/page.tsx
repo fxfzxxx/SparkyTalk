@@ -4,10 +4,18 @@ import { ArrowUpRight, ChevronLeft, ChevronRight, CircleAlert, Plus, Sparkles } 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ATTENTION_LABEL,
   STAGE_LABELS,
   Stage,
   addDays,
+  attentionItems,
+  clock,
+  dayName,
+  errorText,
   nzDate,
+  nzMinutes,
+  shortDate,
+  toStays,
   type PlanRow,
   type SiteRow,
   type VisitRow,
@@ -20,11 +28,8 @@ import { ScheduleForm } from "@/components/ScheduleForm";
 import { StageRooms } from "@/components/StageRooms";
 import { Badge, Count, Empty, PageHead, ProgressBar, Tabs } from "@/components/ui";
 import { api } from "@/lib/api";
-import { ATTENTION_LABEL, attentionItems } from "@/lib/attention";
-import { errorText } from "@/lib/errors";
+import { attentionHref } from "@/lib/attention";
 import { notifyDataChanged, useDataChanged } from "@/lib/events";
-import { dayName, shortDate } from "@/lib/format";
-import { clock, nzMinutes, toStays } from "@/lib/timeline";
 
 const STEPS = [...Stage.options, "finished"] as const;
 const stepLabel = (s: (typeof STEPS)[number]) => (s === "finished" ? "已完工" : STAGE_LABELS[s].zh);
@@ -282,7 +287,7 @@ export default function BoardPage() {
                         {i.level === "high" ? <Badge tone="bad">高</Badge> : i.level === "medium" ? <Badge tone="warn">中</Badge> : <Badge>低</Badge>}
                       </td>
                       <td className="cell-actions">
-                        <Link className="round small" href={i.href} aria-label={`处理：${i.title} ${ATTENTION_LABEL[i.kind]}`}>
+                        <Link className="round small" href={attentionHref(i)} aria-label={`处理：${i.title} ${ATTENTION_LABEL[i.kind]}`}>
                           <ArrowUpRight size={16} aria-hidden />
                         </Link>
                       </td>

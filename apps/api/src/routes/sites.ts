@@ -168,12 +168,14 @@ export const siteRoutes = new Hono<AppEnv>()
     const user = c.get("user");
     const site = await ownSite(c.req.valid("param").id, user.companyId);
     if (!site) return c.json({ error: "not_found" }, 404);
+    const { id, note } = c.req.valid("json");
     await db.insert(siteNotes).values({
+      id,
       companyId: user.companyId,
       siteId: site.id,
-      note: c.req.valid("json").note,
+      note,
       createdBy: user.id,
-    });
+    }).onConflictDoNothing();
     return c.json({ ok: true }, 201);
   })
   .patch(

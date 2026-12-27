@@ -6,7 +6,11 @@ import {
   PERIOD_LABELS,
   ROLE_LABELS,
   addDays,
+  clashes,
+  dayName,
+  errorText,
   nzDate,
+  shortDate,
   startOfWeek,
   type EmployeeRow,
   type PlanRow,
@@ -14,10 +18,7 @@ import {
 import { ScheduleForm, type ScheduleDraft } from "@/components/ScheduleForm";
 import { Avatar, PageHead, siteColor } from "@/components/ui";
 import { api } from "@/lib/api";
-import { clashes } from "@/lib/attention";
-import { errorText } from "@/lib/errors";
 import { notifyDataChanged, useDataChanged } from "@/lib/events";
-import { dayName, shortDate } from "@/lib/format";
 
 /** Week roster: people × days. */
 export default function SchedulePage() {

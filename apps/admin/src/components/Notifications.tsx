@@ -1,9 +1,10 @@
 "use client";
 
+import { ATTENTION_LABEL } from "@sparkytalk/shared";
 import { Bell } from "lucide-react";
 import Link from "next/link";
+import { attentionHref } from "@/lib/attention";
 import { useState } from "react";
-import { ATTENTION_LABEL } from "@/lib/attention";
 import { useOverview } from "./Overview";
 
 /** Bell with today's items that need the owner. */
@@ -31,7 +32,7 @@ export function Notifications() {
         <div className="popover">
           <h4>今天的提醒</h4>
           {items.map((i) => (
-            <Link key={i.id} href={i.href} onClick={() => setOpen(false)}>
+            <Link key={i.id} href={attentionHref(i)} onClick={() => setOpen(false)}>
               <i className={`dot ${i.level}`} aria-hidden />
               <span>
                 {i.title}：{ATTENTION_LABEL[i.kind]}

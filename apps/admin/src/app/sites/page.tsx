@@ -4,13 +4,12 @@ import { FileUp, MapPin, Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import type { SiteRow } from "@sparkytalk/shared";
+import { errorText, type SiteRow } from "@sparkytalk/shared";
 import { BlueprintUpload } from "@/components/BlueprintUpload";
 import { Modal } from "@/components/Modal";
 import { SiteForm } from "@/components/SiteForm";
 import { Badge, Empty, PageHead, ProgressBar, Tabs, siteColor } from "@/components/ui";
 import { api } from "@/lib/api";
-import { errorText } from "@/lib/errors";
 import { notifyDataChanged, useDataChanged } from "@/lib/events";
 
 export default function SitesPage() {

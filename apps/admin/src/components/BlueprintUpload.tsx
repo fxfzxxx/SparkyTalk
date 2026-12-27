@@ -1,9 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import type { BlueprintProposal } from "@sparkytalk/shared";
+import { errorText, type BlueprintProposal } from "@sparkytalk/shared";
 import { api } from "@/lib/api";
-import { errorText } from "@/lib/errors";
 import { StructureEditor, cleanLevels, type DraftLevel } from "./StructureEditor";
 
 /** Drop a plan PDF → AI extraction → owner reviews/edits → site created. */

@@ -20,9 +20,10 @@ export const visitRoutes = new Hono<AppEnv>().post(
       .limit(1);
     if (!site) return c.json({ error: "not_found" }, 404);
 
-    const [row] = await db
+    await db
       .insert(siteVisits)
       .values({
+        id: input.id,
         companyId: user.companyId,
         employeeId: user.id,
         siteId: input.siteId,
@@ -30,7 +31,7 @@ export const visitRoutes = new Hono<AppEnv>().post(
         at: new Date(input.at),
         location: input.location,
       })
-      .returning();
-    return c.json(row, 201);
+      .onConflictDoNothing();
+    return c.json({ ok: true }, 201);
   },
 );

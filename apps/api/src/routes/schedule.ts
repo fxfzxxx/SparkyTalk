@@ -69,7 +69,7 @@ function planWhere(companyId: string, ...filters: (SQL | undefined)[]) {
  * Site visit events for a NZ calendar day. Uses a ±1 day UTC window and then
  * filters by NZ date, which avoids hand-rolling DST offsets.
  */
-async function visitsOn(companyId: string, date: string) {
+async function visitsOn(companyId: string, date: string, employeeId?: string) {
   const start = new Date(`${date}T00:00:00Z`);
   start.setUTCDate(start.getUTCDate() - 1);
   const end = new Date(`${date}T00:00:00Z`);
@@ -87,7 +87,12 @@ async function visitsOn(companyId: string, date: string) {
     .innerJoin(sites, eq(sites.id, siteVisits.siteId))
     .innerJoin(employees, eq(employees.id, siteVisits.employeeId))
     .where(
-      and(eq(siteVisits.companyId, companyId), gte(siteVisits.at, start), lt(siteVisits.at, end)),
+      and(
+        eq(siteVisits.companyId, companyId),
+        gte(siteVisits.at, start),
+        lt(siteVisits.at, end),
+        employeeId ? eq(siteVisits.employeeId, employeeId) : undefined,
+      ),
     )
     .orderBy(asc(siteVisits.at));
   return rows.filter((r) => nzDate(r.at) === date);
@@ -285,10 +290,14 @@ export const scheduleRoutes = new Hono<AppEnv>()
     if (!done) return c.json({ error: "not_found" }, 404);
     return c.json({ ok: true });
   })
-  /** Worker app: my jobs for a day. */
+  /** Phone app: my jobs and my own arrivals/departures for a day. */
   .get("/me", async (c) => {
     const date = dateParam(c.req.query("date"));
     if (!date) return c.json({ error: "date must be YYYY-MM-DD" }, 400);
     const user = c.get("user");
-    return c.json({ date, plan: await planFor(user.companyId, date, user.id) });
+    const [plan, visits] = await Promise.all([
+      planFor(user.companyId, date, user.id),
+      visitsOn(user.companyId, date, user.id),
+    ]);
+    return c.json({ date, plan, visits });
   });

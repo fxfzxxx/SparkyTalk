@@ -42,3 +42,16 @@ export function weekday(date: LocalDate): string {
     timeZone: "UTC",
   });
 }
+
+const at = (date: LocalDate) => new Date(`${date}T00:00:00Z`);
+
+/** "10月5日" */
+export function shortDate(date: LocalDate) {
+  const [, month, day] = date.split("-").map(Number);
+  return `${month}月${day}日`;
+}
+
+/** "周一" */
+export function dayName(date: LocalDate) {
+  return at(date).toLocaleDateString("zh-CN", { weekday: "short", timeZone: "UTC" });
+}

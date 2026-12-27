@@ -10,6 +10,7 @@ import {
   startOfWeek,
   type ApiClient,
   type EmployeeRow,
+  type Me,
   type PlanRow,
   type ProgressStatus,
   type SchedulePeriod,
@@ -146,7 +147,14 @@ const visits = (
     ["zhang", "wang", "exit", "12:05"],
     ["zhang", "smith", "enter", "12:38"],
   ] as [string, string, VisitRow["type"], string][]
-).map(([employeeId, siteId, type, time]) => ({ employeeId, siteId, type, at: nzToday(time) }));
+)
+  .map(([employeeId, siteId, type, time]) => ({ employeeId, siteId, type, at: nzToday(time) }))
+  .filter((v) => Date.parse(v.at) <= Date.now());
+const visitsOn = (date: string, employeeId?: string): VisitRow[] =>
+  visits
+    .filter((v) => nzDate(new Date(v.at)) === date && (!employeeId || v.employeeId === employeeId))
+    .map((v) => ({ ...v, employeeName: nameOf(v.employeeId), siteName: site(v.siteId).displayName }))
+    .sort((a, b) => a.at.localeCompare(b.at));
 
 const ORDER = { day: 0, am: 1, pm: 2 };
 const nameOf = (key: string) => staff.find((e) => e.id === key)!.name;
@@ -162,7 +170,17 @@ const rows = (match: (e: Entry) => boolean): PlanRow[] =>
 const noAi = async (): Promise<never> => {
   throw fail(503, "ai_unavailable");
 };
-const me = { id: "aaron", companyId: "demo", name: "Aaron Li", role: "owner" as const, companyName: "Harbour Electric" };
+const account = (key: string): Me => {
+  const { id, name, role } = staff.find((e) => e.id === key)!;
+  return { id, name, role, companyId: "demo", companyName: "Harbour Electric" };
+};
+let me = account("aaron");
+let offline = false;
+/** For the phone demo: look at the same data as someone else, or without a connection. */
+export const setDemo = (change: { user?: string; offline?: boolean }) => {
+  if (change.user) me = account(change.user);
+  offline = change.offline ?? offline;
+};
 
 const mock: ApiClient = {
   login: async () => ({ token: "demo", user: me }),
@@ -231,7 +249,7 @@ const mock: ApiClient = {
   board: async (date = today) => ({
     date,
     plan: rows((e) => e.date === date),
-    visits: date === today ? visits.map((v) => ({ ...v, employeeName: nameOf(v.employeeId), siteName: site(v.siteId).displayName })) : [],
+    visits: visitsOn(date),
   }),
   scheduleRange: async (from, to, siteId) => ({
     plan: rows((e) => e.status === "planned" && e.date >= from && e.date <= to && (!siteId || e.siteId === siteId)),
@@ -252,8 +270,8 @@ const mock: ApiClient = {
     return {};
   },
   cancelSchedule: async (key) => Object.assign(entries.find((e) => e.id === key)!, { status: "cancelled" }),
-  mySchedule: async (date = today) => ({ date, plan: rows((e) => e.date === date && e.employeeId === me.id) }),
-  recordVisit: async () => ({}),
+  mySchedule: async (date = today) => ({ date, plan: rows((e) => e.date === date && e.employeeId === me.id), visits: visitsOn(date, me.id) }),
+  recordVisit: async ({ siteId, type, at }) => visits.push({ employeeId: me.id, siteId, type, at }),
   command: noAi,
   commandStream: noAi,
   uploadBlueprint: noAi,
@@ -262,6 +280,9 @@ const mock: ApiClient = {
   reject: async () => ({}),
 };
 
-export const api = mock;
+export const api = new Proxy(mock, {
+  get: (target, name: keyof ApiClient) =>
+    offline ? async () => Promise.reject(new TypeError("offline")) : target[name],
+});
 export const getToken = () => "demo";
 export const setToken = () => undefined;

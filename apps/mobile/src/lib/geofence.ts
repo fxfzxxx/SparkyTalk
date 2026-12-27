@@ -6,7 +6,7 @@ import type { Geofence, PlanRow } from '@sparkytalk/shared';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 
-import { api } from '@/lib/api';
+import { outbox, siteNameOf } from '@/lib/data';
 import { loadSession } from '@/lib/session';
 
 const TASK = 'sparkytalk-site-geofence';
@@ -20,16 +20,9 @@ TaskManager.defineTask<{ eventType: Location.GeofencingEventType; region: Locati
     if (error || !data?.region.identifier) return;
     await loadSession(); // the task can run without the UI, so restore identity first
     const type = data.eventType === Location.GeofencingEventType.Enter ? 'enter' : 'exit';
-    try {
-      await api.recordVisit({
-        siteId: data.region.identifier,
-        type,
-        at: new Date().toISOString(),
-        location: null,
-      });
-    } catch {
-      // TODO: queue offline and retry when the network is back (工地信号差)
-    }
+    // Saved on the phone first, so an arrival without signal is not lost.
+    outbox.add({ kind: 'visit', siteId: data.region.identifier, siteName: siteNameOf(data.region.identifier), type, location: null });
+    await outbox.flush();
   },
 );
 
@@ -89,10 +82,21 @@ export async function syncGeofences(plan: PlanRow[]): Promise<boolean> {
   return true;
 }
 
-/** "我在这个工地": current GPS position, used for manual check-in and first-visit site capture. */
+const GPS_WAIT_MS = 6000;
+
+/** Where the phone is now, or null when that isn't allowed or takes too long (e.g. indoors). */
 export async function currentPosition() {
-  const fg = await Location.requestForegroundPermissionsAsync();
-  if (!fg.granted) return null;
-  const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-  return { lat: pos.coords.latitude, lng: pos.coords.longitude };
+  try {
+    const fg = await Location.requestForegroundPermissionsAsync();
+    if (!fg.granted) return null;
+    const pos = await Promise.race([
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), GPS_WAIT_MS)),
+    ]);
+    if (!pos) return null;
+    const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+    return { lat, lng, accuracyM: accuracy };
+  } catch {
+    return null; // location services are off
+  }
 }

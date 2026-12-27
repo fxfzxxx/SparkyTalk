@@ -9,13 +9,13 @@ import {
   describeAction,
   describeProgress,
   describeStats,
+  errorText,
   progressStep,
   reduceLive,
   type CommandLive,
   type CommandProposal,
 } from "@sparkytalk/shared";
 import { api } from "@/lib/api";
-import { errorText } from "@/lib/errors";
 
 type Status = "pending" | "superseded" | "confirmed" | "rejected";
 

@@ -201,7 +201,8 @@ export function createApiClient({
     siteProgress: (siteId: string) => request<SiteProgress>(`/v1/sites/${siteId}/progress`),
     setRoomProgress: (siteId: string, input: SetRoomProgressInput) =>
       put(`/v1/sites/${siteId}/progress`, input),
-    addSiteNote: (siteId: string, note: string) => post(`/v1/sites/${siteId}/notes`, { note }),
+    addSiteNote: (siteId: string, note: string, id?: string) =>
+      post(`/v1/sites/${siteId}/notes`, { id, note }),
     addSiteItem: (siteId: string, input: AddSiteItemInput) =>
       post<SiteItem>(`/v1/sites/${siteId}/items`, input),
     setSiteItemStatus: (siteId: string, itemId: string, input: SetSiteItemStatusInput) =>
@@ -221,7 +222,7 @@ export function createApiClient({
     updateSchedule: (id: string, input: UpdateScheduleInput) => put(`/v1/schedule/${id}`, input),
     cancelSchedule: (id: string) => request(`/v1/schedule/${id}`, { method: "DELETE" }),
     mySchedule: (date?: LocalDate) =>
-      request<{ date: LocalDate; plan: PlanRow[] }>(`/v1/schedule/me${date ? `?date=${date}` : ""}`),
+      request<{ date: LocalDate; plan: PlanRow[]; visits: VisitRow[] }>(`/v1/schedule/me${date ? `?date=${date}` : ""}`),
     recordVisit: (input: SiteVisitEventInput) => post("/v1/visits", input),
     command: (transcript: string) => post<CommandProposal>("/v1/ai/command", { transcript }),
     /**

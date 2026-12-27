@@ -2,13 +2,12 @@
 
 import { Plus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { ROLE_LABELS, Role, type EmployeeRow } from "@sparkytalk/shared";
+import { ROLE_LABELS, Role, errorText, type EmployeeRow } from "@sparkytalk/shared";
 import { useMe } from "@/components/AuthShell";
 import { Modal } from "@/components/Modal";
 import { Avatar, Badge, PageHead } from "@/components/ui";
 import { api } from "@/lib/api";
 import { askConfirm } from "@/lib/confirm";
-import { errorText } from "@/lib/errors";
 import { notifyDataChanged, useDataChanged } from "@/lib/events";
 import { splitNames } from "@/lib/format";
 

@@ -185,7 +185,10 @@ export type SetRoomProgressInput = z.input<typeof SetRoomProgressInput>;
 export const SetSiteItemStatusInput = z.object({ status: ProgressStatus, remainingDays: RemainingDays });
 export type SetSiteItemStatusInput = z.input<typeof SetSiteItemStatusInput>;
 
-export const AddSiteNoteInput = z.object({ note: z.string().trim().min(1).max(2000) });
+/** Chosen by the phone, so sending the same record again after a lost answer adds nothing. */
+const ClientId = Id.optional();
+
+export const AddSiteNoteInput = z.object({ id: ClientId, note: z.string().trim().min(1).max(2000) });
 export type AddSiteNoteInput = z.infer<typeof AddSiteNoteInput>;
 
 export const AddSiteItemInput = z.object({
@@ -261,6 +264,7 @@ export type UpdateScheduleInput = z.infer<typeof UpdateScheduleInput>;
 
 /** The *actual*: a geofence or manual check-in/out event. */
 export const SiteVisitEventInput = z.object({
+  id: ClientId,
   siteId: Id,
   type: SiteVisitEventType,
   at: z.string().datetime(),

@@ -249,6 +249,28 @@ describe("schedule", () => {
   });
 });
 
+describe("phone records", () => {
+  it("shows my own visits only, and ignores a record sent twice", async () => {
+    const at = "2026-10-06T20:00:00.000Z"; // 9:00 on 7 October in Auckland
+    const visit = { id: crypto.randomUUID(), siteId: siteA, type: "manual_checkin", at };
+    expect((await call(worker, "POST", "/v1/visits", visit)).status).toBe(201);
+    expect((await call(worker, "POST", "/v1/visits", visit)).status).toBe(201);
+    await call(office, "POST", "/v1/visits", { ...visit, id: undefined });
+    expect((await call(otherBoss, "POST", "/v1/visits", { ...visit, id: undefined })).status).toBe(404);
+
+    const mine = await call(worker, "GET", "/v1/schedule/me?date=2026-10-07");
+    expect(mine.body.visits).toMatchObject([{ employeeId: worker.id, siteId: siteA, type: "manual_checkin", at }]);
+    expect((await call(boss, "GET", "/v1/schedule?date=2026-10-07")).body.visits).toHaveLength(2);
+    expect((await call(otherBoss, "GET", "/v1/schedule/me?date=2026-10-07")).body.visits).toEqual([]);
+
+    const note = { id: crypto.randomUUID(), note: "sent twice" };
+    await call(worker, "POST", `/v1/sites/${siteB}/notes`, note);
+    await call(worker, "POST", `/v1/sites/${siteB}/notes`, note);
+    const { body } = await call(worker, "GET", `/v1/sites/${siteB}/progress`);
+    expect(body.notes.filter((n: any) => n.note === "sent twice")).toHaveLength(1);
+  });
+});
+
 describe("sites", () => {
   it("edits structure without losing progress on rooms that stay", async () => {
     const load = async () =>

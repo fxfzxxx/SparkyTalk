@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   NZ_TIME_ZONE,
   STAGE_LABELS,
+  errorText,
   type ProgressStatus,
   type Site,
   type SiteProgress,
@@ -12,7 +13,6 @@ import {
 } from "@sparkytalk/shared";
 import { api } from "@/lib/api";
 import { askConfirm } from "@/lib/confirm";
-import { errorText } from "@/lib/errors";
 
 const STAGES = Object.keys(STAGE_LABELS) as Stage[];
 

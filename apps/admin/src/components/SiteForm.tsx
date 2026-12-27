@@ -1,10 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import type { Site } from "@sparkytalk/shared";
+import { errorText, type Site } from "@sparkytalk/shared";
 import { api } from "@/lib/api";
 import { askConfirm } from "@/lib/confirm";
-import { errorText } from "@/lib/errors";
 import { splitNames } from "@/lib/format";
 import { Modal } from "./Modal";
 import { StructureEditor, cleanLevels, type DraftLevel } from "./StructureEditor";
