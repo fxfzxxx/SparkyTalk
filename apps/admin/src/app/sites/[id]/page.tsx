@@ -13,11 +13,11 @@ import {
   type Site,
   type SiteRow,
 } from "@sparkytalk/shared";
-import { FloorPlan } from "@/components/FloorPlan";
 import { Modal } from "@/components/Modal";
 import { ScheduleForm } from "@/components/ScheduleForm";
 import { SiteForm } from "@/components/SiteForm";
 import { SiteProgressView } from "@/components/SiteProgressView";
+import { StageRooms } from "@/components/StageRooms";
 import { Avatar, Badge, Empty, PageHead, ProgressBar, Tabs } from "@/components/ui";
 import { api } from "@/lib/api";
 import { askConfirm } from "@/lib/confirm";
@@ -111,7 +111,7 @@ export default function SitePage() {
       <div className="record">
         <section className="card record-side">
           <div className="record-art">
-            <FloorPlan site={site} />
+            <StageRooms site={site} />
           </div>
           <h2>工地资料</h2>
           <dl className="facts">

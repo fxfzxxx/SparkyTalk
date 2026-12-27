@@ -14,10 +14,10 @@ import {
 } from "@sparkytalk/shared";
 import { useAiPanel, useMe } from "@/components/AuthShell";
 import { DayBoard, dayState, wentOffPlan, type PersonDay } from "@/components/DayBoard";
-import { FloorPlan } from "@/components/FloorPlan";
 import { Gauge } from "@/components/Gauge";
 import { useOverview } from "@/components/Overview";
 import { ScheduleForm } from "@/components/ScheduleForm";
+import { StageRooms } from "@/components/StageRooms";
 import { Badge, Count, Empty, PageHead, ProgressBar, Tabs } from "@/components/ui";
 import { api } from "@/lib/api";
 import { ATTENTION_LABEL, attentionItems } from "@/lib/attention";
@@ -35,10 +35,6 @@ function greeting(name: string) {
   return `${hello}，${/\p{Script=Han}/u.test(name) ? name : name.split(" ")[0]}`;
 }
 
-/** The stage most rooms are waiting on. */
-const mainStep = (site: SiteRow) =>
-  STEPS.reduce((best, s) => (site.progress.rooms[s] > site.progress.rooms[best] ? s : best));
-
 /** Home: one day at a glance, what needs attention, and plan vs actual (CLAUDE.md §6). */
 export default function BoardPage() {
   const me = useMe();
@@ -49,6 +45,7 @@ export default function BoardPage() {
   const [data, setData] = useState<{ plan: PlanRow[]; visits: VisitRow[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<PlanRow | "new" | null>(null);
+  const [heroId, setHeroId] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const attentionRef = useRef<HTMLElement>(null);
   useDataChanged(useCallback(() => setVersion((v) => v + 1), []));
@@ -102,7 +99,13 @@ export default function BoardPage() {
   });
 
   const crew = (id: string) => new Set(active.filter((e) => e.siteId === id).map((e) => e.employeeId)).size;
-  const hero = sites.reduce<SiteRow | undefined>((best, s) => (!best || crew(s.id) > crew(best.id) ? s : best), undefined);
+  // Sites with work that day, most people first; every active site when nobody is scheduled.
+  const busy = sites.filter((s) => crew(s.id)).sort((a, b) => crew(b.id) - crew(a.id));
+  const heroSites = busy.length ? busy : sites;
+  const heroIndex = Math.max(0, heroSites.findIndex((s) => s.id === heroId));
+  const hero = heroSites[heroIndex];
+  const showHero = (step: number) =>
+    setHeroId(heroSites[(heroIndex + step + heroSites.length) % heroSites.length]!.id);
   const heroOnSite = hero && past ? people.filter((p) => toStays(p.visits).some((s) => s.siteId === hero.id && s.end === null)).length : 0;
 
   const steps = STEPS.map((s) => ({ step: s, rooms: sites.reduce((n, site) => n + site.progress.rooms[s], 0) }));
@@ -136,12 +139,24 @@ export default function BoardPage() {
           <article className="card hero">
             <div className="hero-art">
               <div className="hero-chips">
-                <span className="chip white">{crew(hero.id) ? `${dayTitle} ${crew(hero.id)} 人` : "没有安排"}</span>
-                <span className="chip orange">
-                  <i aria-hidden /> {stepLabel(mainStep(hero))}
+                <span className="chip white">
+                  {crew(hero.id) ? `${dayTitle}安排 ${crew(hero.id)} 人` : `${dayTitle}没有安排`}
                 </span>
+                {heroSites.length > 1 && (
+                  <div className="switcher" role="group" aria-label="切换工地">
+                    <button className="round" aria-label="上一个工地" onClick={() => showHero(-1)}>
+                      <ChevronLeft size={16} aria-hidden />
+                    </button>
+                    <span aria-live="polite">
+                      {heroIndex + 1}/{heroSites.length}
+                    </span>
+                    <button className="round" aria-label="下一个工地" onClick={() => showHero(1)}>
+                      <ChevronRight size={16} aria-hidden />
+                    </button>
+                  </div>
+                )}
               </div>
-              <FloorPlan site={hero} />
+              <div key={hero.id} className="hero-body">
               <div className="hero-info">
                 <header>
                   <div>
@@ -169,6 +184,8 @@ export default function BoardPage() {
                     </dd>
                   </div>
                 </dl>
+              </div>
+              <StageRooms site={hero} />
               </div>
             </div>
           </article>

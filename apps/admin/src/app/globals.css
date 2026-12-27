@@ -99,8 +99,6 @@ button.icon:hover:not(:disabled) { color: var(--ink); background: var(--track); 
 .chip { display: inline-flex; gap: 8px; align-items: center; min-height: 32px; padding: 0 14px; font-size: 13.5px; font-weight: 500; white-space: nowrap; border-radius: 16px; }
 button.chip { min-height: 34px; }
 .chip.white { background: var(--surface); }
-.chip.orange { background: var(--orange); }
-.chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
 
 /* Fields */
 input, textarea, select {
@@ -197,8 +195,8 @@ main {
 .toolbar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding: 6px 6px 14px; }
 .tabs { display: inline-flex; padding: 4px; background: var(--sunken); border-radius: 22px; }
 .tabs button { min-height: 36px; padding: 0 16px; color: var(--soft); background: none; border-radius: 18px; }
-.tabs button:hover:not(:disabled) { color: var(--ink); background: var(--track); }
-.tabs button[aria-pressed="true"] { color: #fff; background: var(--ink); }
+.tabs button:hover:not([aria-pressed="true"]) { color: var(--ink); background: var(--track); }
+.tabs button[aria-pressed="true"], .tabs button[aria-pressed="true"]:hover:not(:disabled) { color: #fff; background: var(--ink); }
 .tabs button span { font: 400 12.5px var(--mono); opacity: 0.75; }
 .filter { position: relative; width: 280px; }
 .filter input { padding-left: 42px; border-radius: 22px; }
@@ -245,7 +243,7 @@ main {
 .home-main, .home-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .hero { padding: 10px; }
 .hero-art { display: flex; flex-direction: column; gap: 12px; height: 100%; padding: 14px; background: var(--blue); border-radius: 20px; }
-.hero-chips { display: flex; justify-content: space-between; }
+.hero-chips { display: flex; align-items: center; min-height: 34px; justify-content: space-between; }
 .hero-info { display: grid; gap: 14px; padding: 16px; background: var(--surface); border-radius: 20px; }
 .hero-info header { display: flex; gap: 12px; align-items: start; justify-content: space-between; }
 .trio { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; border: 1px solid var(--track); border-radius: 18px; }
@@ -253,19 +251,16 @@ main {
 .trio div:first-child { border-left: 0; }
 .trio dt { font-size: 13px; color: var(--muted); }
 .trio dd { margin: 0; font-weight: 500; }
-.floor { display: flex; flex: 1; flex-direction: column; gap: 3px; min-height: 130px; }
-.floor-level { display: flex; flex: 1; gap: 3px; }
-.floor-level > span {
-  position: relative; display: flex; flex: 1 1 0; align-items: start; min-width: 0; min-height: 52px; padding: 6px 8px; overflow: hidden;
-  font-size: 12px; line-height: 1.2; white-space: nowrap; text-overflow: ellipsis; border: 1.5px solid #fff; border-radius: 6px;
-  background: linear-gradient(0deg, rgba(255, 255, 255, 0.72) var(--done), transparent var(--done));
-}
-.floor-level > span:nth-child(3n + 1) { flex-grow: 1.5; }
-.floor-level:nth-child(even) > span:nth-child(3n + 1) { flex-grow: 1; }
-.floor-level:nth-child(even) > span:nth-child(3n) { flex-grow: 1.6; }
-.floor-level > .finished { background: var(--lime); }
-.floor-level > span i { position: absolute; top: 7px; right: 7px; width: 9px; height: 9px; border-radius: 50%; background: var(--orange); border: 1.5px solid #fff; }
-.plan-empty { flex: 1; display: grid; place-items: center; min-height: 110px; }
+.hero-body { display: flex; flex: 1; flex-direction: column; gap: 12px; animation: fade 0.3s backwards; }
+.switcher { display: flex; align-items: center; padding: 2px; background: var(--surface); border-radius: 18px; font: 13px var(--mono); }
+.switcher button.round { width: 30px; min-height: 30px; background: none; }
+.stage-rooms { display: grid; flex: 1; align-content: start; gap: 8px; min-height: 96px; padding: 4px 4px 2px; }
+.stage-rooms header { display: flex; justify-content: space-between; gap: 12px; }
+.stage-rooms small { margin-bottom: 4px; color: #3f5a70; }
+.stage-rooms ul { display: flex; flex-wrap: wrap; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.stage-rooms li { display: inline-flex; gap: 6px; align-items: center; height: 30px; padding: 0 12px; font-size: 13px; border: 1.5px solid #fff; border-radius: 15px; }
+.stage-rooms li.done { background: var(--surface); }
+.stage-rooms li i { width: 8px; height: 8px; border-radius: 50%; background: var(--orange); outline: 1.5px solid #fff; }
 .overview { display: flex; flex-direction: column; gap: 12px; padding: 10px; }
 .overview .card-head { padding: 8px 6px 4px 12px; }
 .stats { display: grid; flex: 1; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; }
@@ -367,7 +362,7 @@ button.add-shift:hover:not(:disabled), button.add-shift:focus-visible { color: v
 /* Site record */
 .record { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
 .record-side { padding: 10px; }
-.record-art { display: flex; padding: 12px; background: var(--blue); border-radius: 20px; }
+.record-art { padding: 14px; background: var(--blue); border-radius: 20px; }
 .record-side h2 { margin: 18px 10px 12px; }
 .facts { margin: 0 10px 8px; }
 .facts dt { font-size: 13px; color: var(--muted); }
@@ -483,7 +478,6 @@ summary { cursor: pointer; }
 .login label input { font-size: 14px; font-weight: 400; }
 
 /* Motion: short, and only to show what changed or where something came from. */
-@property --done { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
 @keyframes rise { from { opacity: 0; translate: 0 14px; } }
 @keyframes fade { from { opacity: 0; } }
 @keyframes pop { from { opacity: 0; scale: 0.96; translate: 0 -6px; } }
@@ -511,7 +505,7 @@ a:hover > .lucide-chevron-right { translate: 3px 0; }
   content: ""; position: absolute; z-index: -1; top: 0; left: 0; width: var(--w); height: var(--h); translate: var(--x) var(--y);
   background: var(--ink); border-radius: 23px; transition: translate 0.3s var(--ease), width 0.3s var(--ease), height 0.3s var(--ease);
 }
-.pill-track[data-pill] > :is([aria-pressed="true"], [aria-current="page"]) { background: none; }
+.pill-track[data-pill] > :is([aria-pressed="true"], [aria-current="page"]) { background: none !important; }
 
 /* A page's panels arrive one after another. "backwards" leaves no transform behind, which
    would trap the search and notification popovers under later panels. */
@@ -532,7 +526,6 @@ main > .error { animation: pop 0.2s var(--ease) backwards; }
 .bar span { animation: grow 0.7s var(--ease) backwards; transition: width 0.5s var(--ease); }
 .pipeline li { transition: flex-grow 0.5s var(--ease); }
 .pipeline li::before, .path li::before { transition: background-color 0.3s; animation: reveal 0.6s 0.15s var(--ease) backwards; }
-.floor-level > span { transition: --done 0.6s var(--ease); }
 .gauge line { transition: stroke 0.2s; }
 
 .popover { transform-origin: top right; animation: pop 0.18s var(--ease) backwards; }
