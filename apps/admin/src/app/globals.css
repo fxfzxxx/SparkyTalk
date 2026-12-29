@@ -414,7 +414,14 @@ select.st.done { background: var(--lime); }
 .period { display: flex; gap: 10px; align-items: center; min-width: 0; }
 .period input { min-width: 0; }
 .warn-note { padding: 10px 16px; font-size: 13.5px; color: var(--cream-text); background: var(--cream); border-radius: 18px; }
-.detail > .form { padding: 0; }
+.detail .form { padding: 0; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 6px 12px; }
+.filters select { width: auto; }
+.count-targets { display: grid; margin: 0; padding: 0; border: 0; }
+.count-targets legend { margin-bottom: 4px; font-size: 14px; font-weight: 500; }
+.count-targets > div { display: flex; gap: 10px; align-items: center; justify-content: space-between; min-height: 52px; border-bottom: 1px solid var(--line); }
+.count-targets select { width: 150px; }
+.count-result { display: flex; gap: 8px; align-items: center; }
 .stock-now { font-size: 30px; font-weight: 500; letter-spacing: -0.02em; }
 .stock-change { text-align: right; font-variant-numeric: tabular-nums; }
 .stock-change :is(b, small) { display: block; }

@@ -29,6 +29,8 @@ import {
   sites,
   materials,
   stockChanges,
+  stockPlaces,
+  countTasks,
 } from "./schema";
 
 const host = new URL(process.env.DATABASE_URL!).hostname;
@@ -202,11 +204,14 @@ await db.transaction(async (tx) => {
   const counted: Record<string, [number, number]> = {
     "1.0 线": [300, 100], "1.5 线": [600, 200], "2.5 线": [150, 100], "LED 灯": [45, 20], 开关: [32, 10], 插座: [50, 20], 底盒: [80, 30],
   };
+  const [warehouse] = await tx.select().from(stockPlaces).where(eq(stockPlaces.companyId, companyId));
+  const [van] = await tx.insert(stockPlaces).values({ companyId, name: "张伟的车", kind: "van", employeeId: zhang }).returning();
+  await tx.insert(countTasks).values({ companyId, placeId: van!.id, assigneeId: zhang, createdBy: boss!.id, due: today, note: "明天要进货，先看看车上还有什么" });
   for (const m of list) {
     const stock = counted[m.name];
     if (!stock) continue;
     const [quantity, minQuantity] = stock;
-    await tx.insert(stockChanges).values({ companyId, materialId: m.id, employeeId: boss!.id, kind: "count", quantity, at: nzTime(today, "07:00") });
+    await tx.insert(stockChanges).values({ companyId, placeId: warehouse!.id, materialId: m.id, employeeId: boss!.id, kind: "count", quantity, at: nzTime(today, "07:00") });
     await tx.update(materials).set({ minQuantity }).where(eq(materials.id, m.id));
   }
   await bring(zhang, wang, "07:45", [line("1.5 线", "米", 200), line("底盒", "个", 30)]);

@@ -8,6 +8,8 @@ const MESSAGES: Record<string, string> = {
   employee_inactive: "这位员工已停用，先恢复再设置登录",
   username_taken: "这个用户名已经有人用了，换一个",
   unknown_site: "这个工地不存在或已归档",
+  unknown_place: "这个仓库或工具车不存在，或已停用",
+  warehouse_stays: "仓库不能停用，也不用指定司机",
   unknown_employee: "有员工不存在或已停用",
   ai_unavailable: "这里没有接 AI，请先手动操作",
   ai_refused: "AI 没有处理这句话，换个说法试试",

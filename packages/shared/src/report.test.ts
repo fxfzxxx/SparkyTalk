@@ -14,7 +14,7 @@ const rec = (move: MaterialMove, when: string, quantity: number, over: Partial<M
   employeeName: "z",
   move,
   at: when,
-  fromStock: true,
+  placeId: null,
   lines: [{ name: "1.5 线", unit: "米", quantity }],
   ...over,
 });
@@ -41,6 +41,9 @@ describe("material stock", () => {
     // Sent late by a phone without signal: the time it happened counts, not the order it arrived.
     expect(only([...day2].reverse())).toEqual(only(day2));
     expect(stockText(only([rec("left_on_site", at("2026-10-05", "16:00"), 5)]))).toContain("剩的比带来的多 5 米");
+    // Never a negative use: that would hide what was really used elsewhere.
+    expect(only([rec("left_on_site", at("2026-10-05", "16:00"), 5)])).toMatchObject({ used: 0, unrecorded: 5, onSite: 5 });
+    expect(only([...day2.slice(0, 2), rec("left_on_site", at("2026-10-05", "17:00"), 120)])).toMatchObject({ used: 0, unrecorded: 20 });
     const corrected = [...day2, rec("taken_back", at("2026-10-06", "16:00"), 0)];
     expect(only(corrected)).toMatchObject({ used: 200, onSite: 0, uncountedSince: null });
   });
@@ -49,8 +52,8 @@ describe("material stock", () => {
     const saved = rec("brought", at("2026-10-05", "07:00"), 100);
     const base = { userId: "u", userName: "张伟", at: at("2026-10-05", "16:00"), tries: 0 };
     const shown = withPendingMaterials("a", [saved], [
-      { ...base, id: "p1", record: { kind: "materials", siteId: "a", move: "left_on_site", lines: [{ materialId: null, name: "1.5 线", unit: "米", quantity: 25 }] } },
-      { ...base, id: "p2", record: { kind: "materials", siteId: "b", move: "brought", lines: [] } },
+      { ...base, id: "p1", record: { kind: "materials", siteId: "a", move: "left_on_site", placeId: null, lines: [{ materialId: null, name: "1.5 线", unit: "米", quantity: 25 }] } },
+      { ...base, id: "p2", record: { kind: "materials", siteId: "b", move: "brought", placeId: null, lines: [] } },
     ]);
     expect(shown.map((r) => r.id)).toEqual(["p1", saved.id]);
     expect(only(shown).used).toBe(75);

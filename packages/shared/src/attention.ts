@@ -1,11 +1,12 @@
 import type { EmployeeRow, PlanRow, VisitRow } from "./api-client";
 import { nzDate, shortDate, type LocalDate } from "./dates";
+import type { CountTask } from "./inventory";
 import type { SiteRow } from "./schemas/domain";
 import { clock, nzMinutes, toStays } from "./timeline";
 
 export interface AttentionItem {
   id: string;
-  kind: "off-plan" | "missing" | "clash" | "leftovers" | "no-location" | "idle";
+  kind: "off-plan" | "missing" | "clash" | "leftovers" | "count-late" | "no-location" | "idle";
   title: string;
   detail: string;
   reason: string;
@@ -20,6 +21,7 @@ export const ATTENTION_LABEL: Record<AttentionItem["kind"], string> = {
   missing: "没有到场",
   clash: "时间重叠",
   leftovers: "剩余材料没记",
+  "count-late": "盘点没做完",
   "no-location": "工地未定位",
   idle: "没有安排",
 };
@@ -42,6 +44,7 @@ export function attentionItems(input: {
   visits: VisitRow[];
   staff: EmployeeRow[];
   sites: SiteRow[];
+  tasks?: CountTask[];
   now?: Date;
 }): AttentionItem[] {
   const { date, visits, staff, sites, now = new Date() } = input;
@@ -77,7 +80,22 @@ export function attentionItems(input: {
       add({ kind: "idle", detail: "工人", reason: `${shortDate(date)}还没有排工`, level: "low" });
     }
   }
-  if (date === today) items.push(...leftoverItems(sites, visits, today));
+  if (date === today) {
+    items.push(...leftoverItems(sites, visits, today));
+    for (const t of input.tasks ?? []) {
+      if (t.doneAt || t.due >= today) continue;
+      items.push({
+        id: `count-late-${t.id}`,
+        kind: "count-late",
+        title: t.assigneeName,
+        detail: t.where,
+        reason: `${t.where} 要在${shortDate(t.due)}前盘点`,
+        level: "medium",
+        siteId: null,
+        employeeId: t.assigneeId,
+      });
+    }
+  }
   for (const s of sites) {
     const count = new Set(plan.filter((e) => e.siteId === s.id).map((e) => e.employeeId)).size;
     if (s.location || s.archived || !count) continue;

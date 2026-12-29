@@ -9,7 +9,7 @@ import { directionsUrl } from '@/components/my-day';
 import { Screen } from '@/components/screen';
 import { StageProgress } from '@/components/stage-progress';
 import { Button, Card, Empty, ProgressBar, RoundButton, StatusPicker, T } from '@/components/ui';
-import { outbox, useCatalogue, useMaterials, useMyDay, useProgress, useSites } from '@/lib/data';
+import { outbox, useCatalogue, usePlaces, useMaterials, useMyDay, useProgress, useSites } from '@/lib/data';
 import { C } from '@/lib/theme';
 import { checkIn, checkOut, staysOf } from '@/lib/visits';
 
@@ -21,6 +21,7 @@ export default function SiteScreen() {
   const materials = useMaterials(id);
   // Keeps the list on the phone, for recording without a signal.
   useCatalogue();
+  usePlaces();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const site = sites.sites?.find((x) => x.id === id);

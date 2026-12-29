@@ -1,10 +1,13 @@
-import { DEFAULT_MATERIALS, type MaterialRecord, type RecordMaterialsInput } from "@sparkytalk/shared";
-import { and, desc, eq, lt, max, sql } from "drizzle-orm";
+import { DEFAULT_MATERIALS, defaultPlace, type MaterialRecord, type RecordMaterialsInput } from "@sparkytalk/shared";
+import { and, asc, desc, eq, lt, max, sql } from "drizzle-orm";
 import type { Db, Tx } from "../db/client";
-import { employees, materialLines, materialRecords, materials } from "../db/schema";
+import { employees, materialLines, materialRecords, materials, stockPlaces } from "../db/schema";
 
-export const addDefaultMaterials = (tx: Db | Tx, companyId: string) =>
-  tx.insert(materials).values(DEFAULT_MATERIALS.map((m, sortOrder) => ({ companyId, ...m, sortOrder })));
+/** What a new company starts with: the usual materials and a warehouse. */
+export async function addDefaultMaterials(tx: Db | Tx, companyId: string) {
+  await tx.insert(materials).values(DEFAULT_MATERIALS.map((m, sortOrder) => ({ companyId, ...m, sortOrder })));
+  await tx.insert(stockPlaces).values({ companyId, name: "仓库", kind: "warehouse" });
+}
 
 export const materialFields = {
   id: materials.id,
@@ -24,6 +27,12 @@ export async function addMaterial(tx: Db | Tx, companyId: string, name: string, 
   return row!;
 }
 
+/** The place that was picked, or that person's own when it is unknown. */
+async function placeFor(tx: Tx, companyId: string, employeeId: string, wanted: string | null | undefined) {
+  const places = await tx.select().from(stockPlaces).where(eq(stockPlaces.companyId, companyId)).orderBy(asc(stockPlaces.createdAt));
+  return (places.find((p) => p.id === wanted) ?? defaultPlace(places, employeeId))?.id ?? null;
+}
+
 /** The company's records, newest first; for one site, or all sites up to a moment. */
 export async function loadMaterialRecords(
   tx: Db | Tx,
@@ -38,7 +47,7 @@ export async function loadMaterialRecords(
       employeeName: employees.name,
       move: materialRecords.move,
       at: materialRecords.at,
-      fromStock: materialRecords.fromStock,
+      placeId: materialRecords.placeId,
       name: materials.name,
       unit: materials.unit,
       quantity: materialLines.quantity,
@@ -71,12 +80,13 @@ export async function saveMaterialRecord(
   companyId: string,
   siteId: string,
   employeeId: string,
-  { id, move, fromStock, lines }: RecordMaterialsInput,
+  { id, move, placeId: wanted, lines }: RecordMaterialsInput,
   at: Date,
 ) {
+  const placeId = move === "left_on_site" || (move === "brought" && wanted === null) ? null : await placeFor(tx, companyId, employeeId, wanted);
   const [record] = await tx
     .insert(materialRecords)
-    .values({ id, companyId, siteId, employeeId, move, fromStock, at })
+    .values({ id, companyId, siteId, employeeId, move, placeId, at })
     .onConflictDoNothing()
     .returning({ id: materialRecords.id });
   if (!record) return;

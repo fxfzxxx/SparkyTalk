@@ -78,7 +78,8 @@ export function SiteMaterials({ siteId, onChanged }: { siteId: string; onChanged
                     </td>
                     <td>{s.brought}</td>
                     <td>
-                      {s.used < 0 ? <Badge tone="warn">剩的比带来的多 {-s.used}</Badge> : <b>{s.used || "—"}</b>}
+                      <b>{s.used || "—"}</b>
+                      {s.unrecorded > 0 && <small>剩的比带来的多 {s.unrecorded}，可能有人带来没记</small>}
                     </td>
                     <td>{s.takenBack || "—"}</td>
                     <td>{s.uncountedSince ? <Badge tone="warn">还没记剩余</Badge> : s.onSite}</td>

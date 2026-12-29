@@ -421,46 +421,95 @@ describe("materials and work report", () => {
     expect((await call(boss, "GET", "/v1/reports/work?from=2026-10-05&to=2026-10-01")).status).toBe(400);
   });
 
-  it("keeps the stock: deliveries and counts in, sites out and back", async () => {
-    const stock = async (who: Person, name: string) => (await call(who, "GET", "/v1/inventory")).body.find((m: any) => m.name === name);
-    const save = (who: Person, kind: string, lines: object[]) => call(who, "POST", "/v1/inventory", { kind, lines });
-    expect((await stock(boss, "1.5 线")).quantity).toBeNull();
-    expect((await save(boss, "in", [line("1.5 线", 300), line("网线", 100)])).status).toBe(201);
-    const { id } = await stock(boss, "1.5 线");
-    expect(await stock(boss, "网线")).toMatchObject({ quantity: 100, minQuantity: null });
-    expect((await save(boss, "in", [line("1.5 线", 0)])).status).toBe(400);
-
+  it("keeps the stock per warehouse and van, and takes counts from the phone", async () => {
+    const inventory = async (who: Person) => (await call(who, "GET", "/v1/inventory")).body;
+    const at = async (name: string) => (await inventory(boss)).items.find((m: any) => m.name === name);
     const now = () => new Date().toISOString();
+    const save = (who: Person, body: object) => call(who, "POST", "/v1/inventory", body);
+    const [warehouse, foreign] = await Promise.all(
+      [boss, otherBoss].map(async (p) => {
+        const [row] = await db.insert(schema.stockPlaces).values({ companyId: p.companyId, name: "仓库", kind: "warehouse" }).returning();
+        return row!.id;
+      }),
+    );
+    expect((await call(worker, "POST", "/v1/stock-places", { name: "x", employeeId: null })).status).toBe(403);
+    expect((await call(boss, "POST", "/v1/stock-places", { name: "x", employeeId: otherBoss.id })).status).toBe(422);
+    const van = (await call(boss, "POST", "/v1/stock-places", { name: "小张的车", employeeId: worker.id })).body.id;
+    expect((await call(worker, "GET", "/v1/stock-places")).body.map((p: any) => p.name)).toEqual(["仓库", "小张的车"]);
+    expect((await call(otherBoss, "PATCH", `/v1/stock-places/${van}`, { name: "x" })).status).toBe(404);
+    expect((await call(boss, "PATCH", `/v1/stock-places/${warehouse}`, { active: false })).status).toBe(422);
+
+    // Bought, partly loaded into the van, then taken to a site from there (nobody said from where).
+    expect((await at("1.5 线")).quantity).toBeNull();
+    expect((await save(boss, { kind: "in", placeId: warehouse, lines: [line("1.5 线", 300), line("网线", 100)] })).status).toBe(201);
+    expect((await save(boss, { kind: "in", placeId: van, fromPlaceId: warehouse, lines: [line("1.5 线", 120)] })).status).toBe(201);
+    expect((await save(boss, { kind: "in", placeId: foreign, lines: [line("1.5 线", 1)] })).status).toBe(422);
     await record(worker, siteB, { move: "brought", at: now(), lines: [line("1.5 线", 100)] });
-    await record(worker, siteB, { move: "brought", at: now(), fromStock: false, lines: [line("1.5 线", 50)] });
-    await record(worker, siteB, { move: "taken_back", at: now(), lines: [line("1.5 线", 30)] });
-    expect((await stock(boss, "1.5 线")).quantity).toBe(230);
-    await call(boss, "PATCH", `/v1/materials/${id}`, { minQuantity: 200 });
-    await call(boss, "PATCH", `/v1/materials/${id}`, { active: false });
-    await save(office, "count", [line("1.5 线", 180, "米", id)]);
-    expect(await stock(boss, "1.5 线")).toMatchObject({ quantity: 180, minQuantity: 200, active: true });
+    await record(worker, siteB, { move: "brought", at: now(), placeId: null, lines: [line("1.5 线", 50)] });
+    await record(worker, siteB, { move: "taken_back", at: now(), placeId: warehouse, lines: [line("1.5 线", 30)] });
+    const { id, ...cable } = await at("1.5 线");
+    expect(cable).toMatchObject({ quantity: 230, places: [{ placeId: warehouse, quantity: 210 }, { placeId: van, quantity: 20 }] });
 
-    const detail = (await call(boss, "GET", `/v1/inventory/${id}`)).body;
-    expect(detail.entries.slice(0, 4).map((e: any) => [e.kind, e.change, e.after])).toEqual([
-      ["count", -50, 180],
-      ["back", 30, 230],
-      ["out", -100, 200],
-      ["in", 300, 300],
+    // The owner asks for a count of the van and of a site.
+    const task = (placeId: string | null, siteId: string | null, assigneeId = worker.id) => ({
+      due: "2026-10-05",
+      targets: [{ placeId, siteId, assigneeId }],
+    });
+    expect((await call(worker, "POST", "/v1/count-tasks", task(van, null))).status).toBe(403);
+    expect((await call(boss, "POST", "/v1/count-tasks", task(foreign!, null))).status).toBe(422);
+    expect((await call(boss, "POST", "/v1/count-tasks", task(null, otherSite))).status).toBe(422);
+    expect((await call(boss, "POST", "/v1/count-tasks", task(van, null, otherBoss.id))).status).toBe(422);
+    await call(boss, "POST", "/v1/count-tasks", task(van, null));
+    await call(boss, "POST", "/v1/count-tasks", task(null, siteA));
+    await call(boss, "POST", "/v1/count-tasks", task(warehouse!, null, office.id));
+    const mine = (await call(worker, "GET", "/v1/count-tasks")).body;
+    expect(mine.map((t: any) => [t.placeId, t.siteId])).toEqual(expect.arrayContaining([[van, null], [null, siteA]]));
+    expect(mine).toHaveLength(2);
+    const vanTask = mine.find((t: any) => t.placeId === van);
+    // Names only: people should count, not copy.
+    expect(vanTask.known).toEqual([{ materialId: id, name: "1.5 线", unit: "米" }]);
+    expect((await call(otherBoss, "GET", "/v1/count-tasks")).body).toEqual([]);
+
+    const finish = (who: Person, taskId: string, lines: object[]) => call(who, "POST", `/v1/count-tasks/${taskId}/done`, { at: now(), lines });
+    expect((await finish(otherBoss, vanTask.id, [])).status).toBe(404);
+    const all = (await call(boss, "GET", "/v1/count-tasks")).body;
+    expect((await finish(worker, all.find((t: any) => t.placeId === warehouse).id, [])).status).toBe(403);
+    expect((await finish(worker, vanTask.id, [line("1.5 线", 15, "米", id), line("水晶头", 40, "个")])).status).toBe(201);
+    await finish(worker, vanTask.id, [line("1.5 线", 999)]); // sent twice: only the first counts
+    expect((await at("1.5 线")).places).toEqual([{ placeId: warehouse, quantity: 210 }, { placeId: van, quantity: 15 }]);
+    const done = (await call(boss, "GET", "/v1/count-tasks")).body.find((t: any) => t.id === vanTask.id);
+    expect(done.doneByName).toBe("worker");
+    expect(done.result.find((r: any) => r.name === "1.5 线")).toEqual({ name: "1.5 线", unit: "米", counted: 15, expected: 20 });
+
+    // On a site it is the same as recording what is left there.
+    await finish(worker, mine.find((t: any) => t.siteId).id, [line("1.5 线", 12)]);
+    const [left] = (await call(boss, "GET", `/v1/sites/${siteA}/materials`)).body;
+    expect(left).toMatchObject({ move: "left_on_site", employeeId: worker.id, placeId: null, lines: [{ name: "1.5 线", quantity: 12 }] });
+    expect((await call(worker, "GET", "/v1/count-tasks")).body).toEqual([]);
+
+    await call(boss, "POST", "/v1/count-tasks", task(van, null));
+    const [again] = (await call(worker, "GET", "/v1/count-tasks")).body;
+    await call(otherBoss, "DELETE", `/v1/count-tasks/${again.id}`);
+    expect((await call(worker, "DELETE", `/v1/count-tasks/${again.id}`)).status).toBe(403);
+    expect((await call(worker, "GET", "/v1/count-tasks")).body).toHaveLength(1);
+    await call(boss, "DELETE", `/v1/count-tasks/${again.id}`);
+    expect((await call(worker, "GET", "/v1/count-tasks")).body).toEqual([]);
+
+    // Corrections, and nobody else's business.
+    const { entries } = (await call(boss, "GET", `/v1/inventory/${id}`)).body;
+    expect(entries.filter((e: any) => e.placeId === van).map((e: any) => [e.kind, e.change, e.after])).toEqual([
+      ["count", -5, 15],
+      ["out", -100, 20],
+      ["moved_in", 120, 120],
     ]);
-    expect(detail.records.every((r: any) => r.lines.every((l: any) => l.name === "1.5 线"))).toBe(true);
-
-    // Managers of this company only.
-    for (const path of ["/v1/inventory", `/v1/inventory/${id}`]) expect((await call(worker, "GET", path)).status).toBe(403);
-    expect((await save(worker, "in", [line("1.5 线", 1)])).status).toBe(403);
-    expect((await call(otherBoss, "GET", `/v1/inventory/${id}`)).status).toBe(404);
-    expect(await stock(otherBoss, "1.5 线")).toBeUndefined();
-    await save(otherBoss, "count", [line("1.5 线", 1, "米", id)]);
-    expect((await stock(boss, "1.5 线")).quantity).toBe(180);
-    const change = `/v1/inventory/changes/${detail.entries[0].id}`;
+    const change = `/v1/inventory/changes/${entries.find((e: any) => e.kind === "count").id}`;
     await call(otherBoss, "DELETE", change);
-    expect((await stock(boss, "1.5 线")).quantity).toBe(180);
-    expect((await call(worker, "DELETE", change)).status).toBe(403);
+    expect((await at("1.5 线")).quantity).toBe(225);
     await call(boss, "DELETE", change);
-    expect((await stock(boss, "1.5 线")).quantity).toBe(230);
+    expect((await at("1.5 线")).quantity).toBe(230);
+    for (const path of ["/v1/inventory", `/v1/inventory/${id}`]) expect((await call(worker, "GET", path)).status).toBe(403);
+    expect((await save(worker, { kind: "in", placeId: van, lines: [line("1.5 线", 1)] })).status).toBe(403);
+    expect((await call(otherBoss, "GET", `/v1/inventory/${id}`)).status).toBe(404);
+    expect((await inventory(otherBoss)).places.map((p: any) => p.id)).toEqual([foreign]);
   });
 });

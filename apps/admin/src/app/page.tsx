@@ -97,7 +97,7 @@ export default function BoardPage() {
   ];
 
   const sites = overview?.sites.filter((s) => !s.archived) ?? [];
-  const items = data && overview ? attentionItems({ date, ...data, staff: overview.staff, sites }) : [];
+  const items = data && overview ? attentionItems({ date, ...data, staff: overview.staff, tasks: overview.tasks, sites }) : [];
   const kinds = [...new Set(items.map((i) => i.kind))].map((kind) => {
     const same = items.filter((i) => i.kind === kind);
     return { kind, level: same[0]!.level, count: same.length };

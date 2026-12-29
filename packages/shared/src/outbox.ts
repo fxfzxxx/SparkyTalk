@@ -6,6 +6,7 @@
 import { ApiError, type ApiClient, type VisitRow } from "./api-client";
 import { nzDate, type LocalDate } from "./dates";
 import { errorText } from "./errors";
+import type { CountTask, FinishCountInput } from "./inventory";
 import type { MaterialRecord, RecordMaterialsInput } from "./materials";
 import type { SetRoomProgressInput, SetSiteItemStatusInput, SetSiteLocationInput, Site, SiteProgress } from "./schemas/domain";
 import type { SiteVisitEventType } from "./enums";
@@ -15,7 +16,9 @@ export type OutboxRecord =
   | { kind: "progress"; siteId: string; updates: SetRoomProgressInput["updates"] }
   | { kind: "item"; siteId: string; itemId: string; input: SetSiteItemStatusInput }
   | { kind: "note"; siteId: string; note: string }
-  | { kind: "materials"; siteId: string; move: RecordMaterialsInput["move"]; fromStock?: boolean; lines: RecordMaterialsInput["lines"] }
+  | { kind: "materials"; siteId: string; move: RecordMaterialsInput["move"]; placeId?: string | null; lines: RecordMaterialsInput["lines"] }
+  /** `siteId` when it is a site that was counted. */
+  | { kind: "count"; siteId: string | null; taskId: string; lines: FinishCountInput["lines"] }
   | { kind: "materials-delete"; siteId: string; recordId: string }
   | { kind: "location"; siteId: string; input: SetSiteLocationInput };
 
@@ -50,7 +53,9 @@ function send(api: ApiClient, { id, at, record: r }: OutboxEntry): Promise<unkno
     case "note":
       return api.addSiteNote(r.siteId, r.note, id);
     case "materials":
-      return api.recordMaterials(r.siteId, { id, move: r.move, fromStock: r.fromStock, at, lines: r.lines });
+      return api.recordMaterials(r.siteId, { id, move: r.move, placeId: r.placeId, at, lines: r.lines });
+    case "count":
+      return api.finishCountTask(r.taskId, { at, lines: r.lines });
     case "materials-delete":
       return api.deleteMaterialRecord(r.siteId, r.recordId);
     case "location":
@@ -142,9 +147,11 @@ export function withPendingMaterials(siteId: string, records: MaterialRecord[], 
   let next = records;
   for (const { id, at, userId, userName, record: r } of entries) {
     if (r.siteId !== siteId) continue;
-    if (r.kind === "materials-delete") next = next.filter((m) => m.id !== r.recordId);
+    if (r.kind === "count" && r.lines.length && !next.some((m) => m.id === id)) {
+      next = [{ id, siteId, employeeId: userId, employeeName: userName, move: "left_on_site", at, placeId: null, lines: r.lines }, ...next];
+    } else if (r.kind === "materials-delete") next = next.filter((m) => m.id !== r.recordId);
     else if (r.kind === "materials" && !next.some((m) => m.id === id)) {
-      next = [{ id, siteId, employeeId: userId, employeeName: userName, move: r.move, at, fromStock: r.fromStock ?? true, lines: r.lines }, ...next];
+      next = [{ id, siteId, employeeId: userId, employeeName: userName, move: r.move, at, placeId: r.placeId ?? null, lines: r.lines }, ...next];
     }
   }
   return next;
@@ -178,3 +185,7 @@ export function withPendingVisits(date: LocalDate, visits: VisitRow[], entries: 
     (a, b) => Date.parse(a.at) - Date.parse(b.at),
   );
 }
+
+/** Tasks that still have to be counted: finished ones disappear before they are sent. */
+export const withPendingCounts = (tasks: CountTask[], entries: OutboxEntry[]) =>
+  tasks.filter((t) => !entries.some(({ record: r }) => r.kind === "count" && r.taskId === t.id));

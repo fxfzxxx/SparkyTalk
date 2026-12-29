@@ -8,7 +8,8 @@ import { requireUser, type AppEnv } from "./lib/auth";
 import { aiRoutes } from "./routes/ai";
 import { authRoutes } from "./routes/auth";
 import { employeeRoutes } from "./routes/employees";
-import { inventoryRoutes } from "./routes/inventory";
+import { countTaskRoutes } from "./routes/count-tasks";
+import { inventoryRoutes, stockPlaceRoutes } from "./routes/inventory";
 import { materialRoutes } from "./routes/materials";
 import { reportRoutes } from "./routes/reports";
 import { scheduleRoutes } from "./routes/schedule";
@@ -37,6 +38,8 @@ export const app = new Hono<AppEnv>()
   .route("/v1/visits", visitRoutes)
   .route("/v1/materials", materialRoutes)
   .route("/v1/inventory", inventoryRoutes)
+  .route("/v1/stock-places", stockPlaceRoutes)
+  .route("/v1/count-tasks", countTaskRoutes)
   .route("/v1/reports", reportRoutes)
   .route("/v1/ai", aiRoutes);
 

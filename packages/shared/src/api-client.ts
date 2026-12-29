@@ -23,7 +23,17 @@ import type {
 } from "./schemas/domain";
 import type { BlueprintExtraction, CommandInterpretation, ProposedAction } from "./schemas/ai";
 import type { LocalDate } from "./dates";
-import type { InventoryDetail, InventoryItem, RecordStockInput } from "./inventory";
+import type {
+  CountTask,
+  CreateCountTasksInput,
+  CreateVanInput,
+  FinishCountInput,
+  Inventory,
+  InventoryDetail,
+  RecordStockInput,
+  StockPlace,
+  UpdateStockPlaceInput,
+} from "./inventory";
 import type { CreateMaterialInput, Material, MaterialRecord, RecordMaterialsInput, UpdateMaterialInput } from "./materials";
 import type { WorkReport } from "./report";
 import type { CommandStats, CommandStreamEvent } from "./progress";
@@ -222,12 +232,21 @@ export function createApiClient({
     /** Workers can only delete their own. */
     deleteMaterialRecord: (siteId: string, recordId: string) =>
       request(`/v1/sites/${siteId}/materials/${recordId}`, { method: "DELETE" }),
-    /** What is in store, including materials no longer in use. */
-    inventory: () => request<InventoryItem[]>("/v1/inventory"),
+    /** Warehouse and vans, for everyone. */
+    stockPlaces: () => request<StockPlace[]>("/v1/stock-places"),
+    createVan: (input: CreateVanInput) => post<{ id: string }>("/v1/stock-places", input),
+    updateStockPlace: (id: string, input: UpdateStockPlaceInput) => patch(`/v1/stock-places/${id}`, input),
+    /** What the company has and where. */
+    inventory: () => request<Inventory>("/v1/inventory"),
     inventoryItem: (materialId: string) => request<InventoryDetail>(`/v1/inventory/${materialId}`),
     recordStock: (input: RecordStockInput) => post("/v1/inventory", input),
     /** Only deliveries and counts; what went to a site is deleted at the site. */
     deleteStockChange: (id: string) => request(`/v1/inventory/changes/${id}`, { method: "DELETE" }),
+    /** Workers get what they still have to count; managers all open tasks and the recently finished ones. */
+    countTasks: () => request<CountTask[]>("/v1/count-tasks"),
+    createCountTasks: (input: CreateCountTasksInput) => post("/v1/count-tasks", input),
+    cancelCountTask: (id: string) => request(`/v1/count-tasks/${id}`, { method: "DELETE" }),
+    finishCountTask: (id: string, input: FinishCountInput) => post(`/v1/count-tasks/${id}/done`, input),
     workReport: (from: LocalDate, to: LocalDate) => request<WorkReport>(`/v1/reports/work?from=${from}&to=${to}`),
     board: (date?: LocalDate) =>
       request<{ date: LocalDate; plan: PlanRow[]; visits: VisitRow[] }>(

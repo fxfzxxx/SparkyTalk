@@ -4,6 +4,7 @@ import {
   clock,
   nzDate,
   toStays,
+  type CountTask,
   type EmployeeRow,
   type LocalDate,
   type PlanRow,
@@ -50,10 +51,10 @@ function Stat({ label, value, dark }: { label: string; value: number; dark?: boo
 }
 
 /** Owner's view of a day: numbers, what needs attention, and who is where. */
-export function BossDay({ date, day, staff, sites }: { date: LocalDate; day: Day; staff: EmployeeRow[]; sites: SiteRow[] }) {
+export function BossDay({ date, day, staff, sites, tasks }: { date: LocalDate; day: Day; staff: EmployeeRow[]; sites: SiteRow[]; tasks: CountTask[] }) {
   const router = useRouter();
   const plan = day.plan.filter((p) => p.status === 'planned');
-  const items = attentionItems({ date, plan, visits: day.visits, staff, sites });
+  const items = attentionItems({ date, plan, visits: day.visits, staff, sites, tasks });
   const scheduled = new Set(plan.map((p) => p.employeeId));
   const here = staff.filter((p) => toStays(day.visits.filter((v) => v.employeeId === p.id)).at(-1)?.end === null);
   const arrived = new Set(day.visits.map((v) => v.employeeId));

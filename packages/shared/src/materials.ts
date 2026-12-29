@@ -55,8 +55,11 @@ export const RecordMaterialsInput = z.object({
   id: z.string().uuid().optional(),
   move: MaterialMove,
   at: z.string().datetime(),
-  /** For what was brought: false = bought on the way, so it never was in store. */
-  fromStock: z.boolean().default(true),
+  /**
+   * Van or warehouse it was taken from, or goes back to. null for what was brought = bought on the way,
+   * so it never was in stock. Left out = that person's van, or the warehouse.
+   */
+  placeId: z.string().uuid().nullable().optional(),
   /** Whose materials, when the office records it for someone; the sender otherwise. */
   employeeId: z.string().uuid().optional(),
   lines: z
@@ -79,7 +82,8 @@ export interface MaterialRecord {
   employeeName: string;
   move: MaterialMove;
   at: string;
-  fromStock: boolean;
+  /** Where it was taken from or went back to; null = bought on the way, or left on the site. */
+  placeId: string | null;
   lines: { name: string; unit: string; quantity: number }[];
 }
 
@@ -88,8 +92,10 @@ export interface MaterialStock {
   unit: string;
   brought: number;
   takenBack: number;
-  /** Known up to the last count. Below zero: more was left than anyone recorded bringing. */
+  /** Known up to the last count. */
   used: number;
+  /** Found by counting without anyone having recorded bringing it. */
+  unrecorded: number;
   /** What should be on the site: the last count plus what came after it. */
   onSite: number;
   /** When something was brought that hasn't been counted since; null when all is counted. */
@@ -114,7 +120,7 @@ export function materialStock(records: MaterialRecord[]): { stock: MaterialStock
   for (const { siteId, move, at, lines } of ordered) {
     for (const { name, unit, quantity } of lines) {
       const key = `${name.toLowerCase()} ${unit}`;
-      const s = stock.get(key) ?? { name, unit, brought: 0, takenBack: 0, used: 0, onSite: 0, uncountedSince: null };
+      const s = stock.get(key) ?? { name, unit, brought: 0, takenBack: 0, used: 0, unrecorded: 0, onSite: 0, uncountedSince: null };
       stock.set(key, s);
       if (move === "brought") {
         s.brought = round(s.brought + quantity);
@@ -122,7 +128,10 @@ export function materialStock(records: MaterialRecord[]): { stock: MaterialStock
         if (quantity) s.uncountedSince = at;
         continue;
       }
-      const used = round(s.onSite - quantity);
+      // Counting more than expected takes back what earlier counts called used, but never below nothing.
+      const missing = round(s.onSite - quantity);
+      const used = Math.max(missing, -s.used);
+      s.unrecorded = round(s.unrecorded + used - missing);
       if (used) uses.push({ siteId, at, name, unit, quantity: used });
       s.used = round(s.used + used);
       s.onSite = move === "left_on_site" ? quantity : 0;
@@ -146,7 +155,7 @@ export function stockText(s: MaterialStock): string {
   const q = (quantity: number) => quantityText({ quantity, unit: s.unit });
   const parts = [`带来 ${q(s.brought)}`];
   if (s.used > 0) parts.push(`用了 ${q(s.used)}`);
-  if (s.used < 0) parts.push(`剩的比带来的多 ${q(-s.used)}，可能有人带来没记`);
+  if (s.unrecorded) parts.push(`剩的比带来的多 ${q(s.unrecorded)}，可能有人带来没记`);
   if (s.takenBack) parts.push(`带走 ${q(s.takenBack)}`);
   if (!s.uncountedSince) parts.push(s.onSite ? `工地剩 ${q(s.onSite)}` : "没有剩");
   return parts.join("，");
@@ -158,5 +167,5 @@ const MOVE_LABELS: Record<MaterialMove, string> = {
   taken_back: "剩下，带走了",
 };
 
-export const moveLabel = (r: Pick<MaterialRecord, "move" | "fromStock">) =>
-  r.move === "brought" && !r.fromStock ? "带来（新买的）" : MOVE_LABELS[r.move];
+export const moveLabel = (r: Pick<MaterialRecord, "move" | "placeId">) =>
+  r.move === "brought" && !r.placeId ? "带来（新买的）" : MOVE_LABELS[r.move];

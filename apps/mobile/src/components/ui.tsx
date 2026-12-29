@@ -161,6 +161,39 @@ export function Segmented<K extends string>({
   );
 }
 
+/** Like Segmented, for longer or more choices: they wrap onto the next line. */
+export function Choices({
+  options,
+  value,
+  onChange,
+  label,
+}: {
+  options: { key: string; label: string }[];
+  value: string;
+  onChange: (key: string) => void;
+  label: string;
+}) {
+  return (
+    <View style={s.choices} accessibilityRole="radiogroup" accessibilityLabel={label}>
+      {options.map((o) => {
+        const on = o.key === value;
+        return (
+          <Pressable
+            key={o.key}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: on }}
+            aria-checked={on}
+            accessibilityLabel={`${label} ${o.label}`}
+            onPress={() => onChange(o.key)}
+            style={({ pressed }) => [s.choice, on && { backgroundColor: C.ink }, pressed && s.pressed]}>
+            <Text style={[TEXT.small, { color: on ? '#ffffff' : C.soft, fontWeight: '500' }]}>{o.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 const STATUSES: { key: ProgressStatus; label: string }[] = [
   { key: 'not_started', label: '没开始' },
   { key: 'in_progress', label: '在做' },
@@ -260,6 +293,8 @@ const s = StyleSheet.create({
   badge: { alignSelf: 'flex-start', paddingHorizontal: 11, paddingVertical: 3, borderRadius: 14 },
   segmented: { flexDirection: 'row', padding: 4, backgroundColor: C.sunken, borderRadius: 24 },
   segment: { flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 20 },
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  choice: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, backgroundColor: C.sunken, borderRadius: 22 },
   barRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   bar: { flex: 1, height: 8, overflow: 'hidden', backgroundColor: C.track, borderRadius: 4 },
   barFill: { height: 8, backgroundColor: C.ink, borderRadius: 4 },

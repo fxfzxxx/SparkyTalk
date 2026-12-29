@@ -14,6 +14,7 @@ const KIND: Record<OutboxEntry['record']['kind'], string> = {
   item: '工作项',
   note: '备注',
   materials: '材料',
+  count: '盘点',
   'materials-delete': '删除材料记录',
   location: '工地位置',
 };
@@ -25,7 +26,7 @@ function describe({ record, at }: OutboxEntry) {
         ? '到场'
         : '离场'
       : KIND[record.kind];
-  return `${clock(nzMinutes(new Date(at)))} ${siteNameOf(record.siteId)} ${what}`;
+  return `${clock(nzMinutes(new Date(at)))} ${record.siteId ? siteNameOf(record.siteId) : '库存'} ${what}`;
 }
 
 export default function MeScreen() {

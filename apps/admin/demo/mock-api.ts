@@ -5,13 +5,17 @@ import {
   DEFAULT_MATERIALS,
   STAGE_LABELS,
   addDays,
+  buildInventory,
   buildWorkReport,
+  countResult,
+  defaultPlace,
+  expectedAt,
+  materialInventory,
   materialStock,
   nzDate,
   nzTime,
   siteProgressTotals,
   startOfWeek,
-  stockHistory,
   stockMove,
   uncounted,
   type ApiClient,
@@ -27,7 +31,9 @@ import {
   type SiteProgress,
   type Stage,
   type VisitRow,
+  type CountTask,
   type StockEvent,
+  type StockPlace,
   type WorkEvent,
 } from "@sparkytalk/shared";
 
@@ -220,6 +226,12 @@ const rows = (match: (e: Entry) => boolean): PlanRow[] =>
 
 const materials: Material[] = DEFAULT_MATERIALS.map((m) => ({ id: id(), ...m, active: true, minQuantity: null }));
 let materialRecords: MaterialRecord[] = [];
+const places: StockPlace[] = [
+  { id: "warehouse", name: "仓库", kind: "warehouse", employeeId: null, employeeName: null, active: true },
+  { id: "van-zhang", name: "张伟的车", kind: "van", employeeId: "zhang", employeeName: null, active: true },
+  { id: "van-mike", name: "Mike 的车", kind: "van", employeeId: "mike", employeeName: null, active: true },
+];
+const placesNow = () => places.map((p) => ({ ...p, employeeName: p.employeeId && nameOf(p.employeeId) }));
 function move(employeeId: string, siteId: string, kind: MaterialMove, at: string, lines: [string, number][], key = id()) {
   const unitOf = (name: string) => materials.find((m) => m.name === name)!.unit;
   materialRecords.push({
@@ -229,7 +241,7 @@ function move(employeeId: string, siteId: string, kind: MaterialMove, at: string
     employeeName: "",
     move: kind,
     at,
-    fromStock: true,
+    placeId: kind === "left_on_site" ? null : defaultPlace(places, employeeId)!.id,
     lines: lines.map(([name, quantity]) => ({ name, unit: unitOf(name), quantity })),
   });
 }
@@ -251,25 +263,43 @@ function needMaterial(l: { name: string; unit: string }) {
   materials.push(row);
   return row;
 }
-let stockChanges: { id: string; materialId: string; kind: "in" | "count"; quantity: number; at: string; by: string; note: string | null }[] = [];
-const stocked: [string, number, number | null][] = [
-  ["1.0 线", 300, 100], ["1.5 线", 500, 200], ["2.5 线", 300, 100], ["LED 灯", 40, 30], ["开关", 40, 10], ["插座", 24, 30], ["底盒", 120, 30], ["毛巾架", 3, null],
-];
-for (const [name, quantity, minQuantity] of stocked) {
-  const m = Object.assign(materials.find((x) => x.name === name)!, { minQuantity });
-  stockChanges.push({ id: id(), materialId: m.id, kind: "count", quantity, at: past(6, "17:00"), by: "sarah", note: null });
+type StockChange = { id: string; materialId: string; placeId: string; fromPlaceId: string | null; kind: "in" | "count"; quantity: number; at: string; by: string; note: string | null };
+let stockChanges: StockChange[] = [];
+function change(kind: StockChange["kind"], by: string, placeId: string, at: string, lines: [string, number][], over: Partial<StockChange> = {}) {
+  for (const [name, quantity] of lines) {
+    const materialId = materials.find((m) => m.name === name)!.id;
+    stockChanges.push({ id: id(), materialId, placeId, fromPlaceId: null, kind, quantity, at, by, note: null, ...over });
+  }
 }
-stockChanges.push({ id: id(), materialId: materials.find((m) => m.name === "1.5 线")!.id, kind: "in", quantity: 200, at: past(2, "10:20"), by: "sarah", note: "批发商" });
-const stockEvents = (m: Material): StockEvent[] => [
-  ...stockChanges
-    .filter((c) => c.materialId === m.id)
-    .map(({ by, materialId: _, ...c }) => ({ ...c, employeeName: nameOf(by), site: null })),
+for (const [name, minQuantity] of [["1.0 线", 100], ["1.5 线", 300], ["2.5 线", 100], ["LED 灯", 30], ["开关", 10], ["插座", 30], ["底盒", 30]] as const) {
+  Object.assign(materials.find((m) => m.name === name)!, { minQuantity });
+}
+change("count", "sarah", "warehouse", past(6, "17:00"), [["1.0 线", 400], ["1.5 线", 500], ["2.5 线", 300], ["LED 灯", 40], ["开关", 30], ["插座", 24], ["底盒", 60], ["毛巾架", 3]]);
+change("count", "mike", "van-mike", past(6, "17:30"), [["2.5 线", 200], ["底盒", 60], ["插座", 12]]);
+change("count", "zhang", "van-zhang", past(6, "17:40"), [["1.5 线", 120], ["开关", 14], ["底盒", 10]]);
+change("in", "sarah", "warehouse", past(2, "10:20"), [["1.5 线", 200]], { note: "批发商" });
+change("in", "zhang", "van-zhang", past(1, "07:20"), [["1.5 线", 300], ["底盒", 40]], { fromPlaceId: "warehouse" });
+const stockEvents = (): StockEvent[] => [
+  ...stockChanges.flatMap(({ by, fromPlaceId, ...c }): StockEvent[] => {
+    const event = { ...c, employeeName: nameOf(by), site: null, otherPlaceId: fromPlaceId };
+    if (!fromPlaceId) return [event];
+    return [{ ...event, kind: "moved_in" }, { ...event, kind: "moved_out", placeId: fromPlaceId, otherPlaceId: c.placeId }];
+  }),
   ...recordsOf().flatMap((r) => {
     const kind = stockMove(r);
-    const line = r.lines.find((l) => materialOf(l) === m);
-    if (!kind || !line?.quantity) return [];
-    return [{ id: r.id, kind, at: r.at, quantity: line.quantity, employeeName: r.employeeName, site: { id: r.siteId, name: site(r.siteId).displayName }, note: null }];
+    if (!kind) return [];
+    return r.lines
+      .filter((l) => l.quantity)
+      .map((l) => ({ id: r.id, materialId: materialOf(l)!.id, placeId: r.placeId!, kind, at: r.at, quantity: l.quantity, employeeName: r.employeeName, site: { id: r.siteId, name: site(r.siteId).displayName }, otherPlaceId: null, note: null }));
   }),
+];
+const inventoryNow = () =>
+  buildInventory({ materials, places: placesNow(), events: stockEvents(), records: recordsOf(), sites: sites.map((x) => ({ id: x.id, name: x.displayName })) });
+type Task = Omit<CountTask, "where" | "assigneeName" | "doneByName" | "known"> & { doneBy: string | null };
+let countTasks: Task[] = [
+  { id: "task-van", placeId: "van-zhang", siteId: null, assigneeId: "zhang", due: today, note: "明天要进货，先看看车上还有什么", createdAt: past(0, "08:30"), doneAt: null, doneBy: null, result: null },
+  { id: "task-mike", placeId: "van-mike", siteId: null, assigneeId: "mike", due: addDays(today, -6), note: null, createdAt: past(7, "09:00"), doneAt: past(6, "17:30"), doneBy: "mike",
+    result: [{ name: "2.5 线", unit: "米", counted: 200, expected: 230 }, { name: "底盒", unit: "个", counted: 60, expected: 60 }, { name: "插座", unit: "个", counted: 12, expected: null }] },
 ];
 const recordsOf = (siteId?: string) =>
   materialRecords
@@ -411,7 +441,9 @@ const mock: ApiClient = {
       employeeName: "",
       move: input.move,
       at: input.at,
-      fromStock: input.fromStock ?? true,
+      placeId: input.move === "left_on_site" || (input.move === "brought" && input.placeId === null)
+        ? null
+        : (input.placeId ?? defaultPlace(places, input.employeeId ?? me.id)!.id),
       lines: input.lines.map(({ name, unit, quantity }) => ({ name, unit, quantity })),
     });
     return {};
@@ -420,19 +452,54 @@ const mock: ApiClient = {
     materialRecords = materialRecords.filter((r) => r.id !== recordId);
     return {};
   },
-  inventory: async () => structuredClone(materials.map((m) => ({ ...m, quantity: stockHistory(stockEvents(m)).quantity }))),
-  inventoryItem: async (key) => {
-    const m = materials.find((x) => x.id === key)!;
-    const records = recordsOf()
-      .map((r) => ({ ...r, lines: r.lines.filter((l) => materialOf(l) === m) }))
-      .filter((r) => r.lines.length);
-    return structuredClone({ ...m, ...stockHistory(stockEvents(m)), records });
+  stockPlaces: async () => structuredClone(placesNow()),
+  createVan: async ({ name, employeeId }) => {
+    const van: StockPlace = { id: id(), name, kind: "van", employeeId, employeeName: null, active: true };
+    places.push(van);
+    return { id: van.id };
   },
-  recordStock: async ({ kind, note, lines }) => {
+  updateStockPlace: async (key, input) => Object.assign(places.find((p) => p.id === key)!, input),
+  inventory: async () => structuredClone(inventoryNow()),
+  inventoryItem: async (key) => structuredClone(materialInventory(materials.find((x) => x.id === key)!, placesNow(), stockEvents())),
+  recordStock: async ({ kind, placeId, fromPlaceId, note, lines }) => {
     for (const l of lines) {
       const m = Object.assign(needMaterial(l), { active: true });
-      stockChanges.push({ id: id(), materialId: m.id, kind, quantity: l.quantity, at: new Date().toISOString(), by: me.id, note: note ?? null });
+      stockChanges.push({ id: id(), materialId: m.id, placeId, fromPlaceId: fromPlaceId ?? null, kind, quantity: l.quantity, at: new Date().toISOString(), by: me.id, note: note ?? null });
     }
+    return {};
+  },
+  countTasks: async () => {
+    const inventory = inventoryNow();
+    return structuredClone(
+      countTasks
+        .filter((t) => me.role !== "worker" || (t.assigneeId === me.id && !t.doneAt))
+        .map(({ doneBy, ...t }) => ({
+          ...t,
+          where: t.placeId ? places.find((p) => p.id === t.placeId)!.name : site(t.siteId!).displayName,
+          assigneeName: nameOf(t.assigneeId),
+          doneByName: doneBy && nameOf(doneBy),
+          known: t.doneAt ? [] : expectedAt(t, inventory).map(({ quantity: _, ...m }) => m),
+        })),
+    );
+  },
+  createCountTasks: async ({ targets, due, note }) => {
+    const createdAt = new Date().toISOString();
+    countTasks.push(...targets.map((t) => ({ ...t, id: id(), due, note: note ?? null, createdAt, doneAt: null, doneBy: null, result: null })));
+    return {};
+  },
+  cancelCountTask: async (key) => {
+    countTasks = countTasks.filter((t) => t.id !== key);
+    return {};
+  },
+  finishCountTask: async (key, { at, lines }) => {
+    const task = countTasks.find((t) => t.id === key)!;
+    if (task.doneAt) return {};
+    const result = countResult(lines, expectedAt(task, inventoryNow()));
+    lines.forEach(needMaterial);
+    if (task.siteId && lines.length) {
+      materialRecords.push({ id: id(), siteId: task.siteId, employeeId: me.id, employeeName: "", move: "left_on_site", at, placeId: null, lines: lines.map(({ name, unit, quantity }) => ({ name, unit, quantity })) });
+    } else if (task.placeId) change("count", me.id, task.placeId, at, lines.map((l) => [l.name, l.quantity]));
+    Object.assign(task, { doneAt: at, doneBy: me.id, result });
     return {};
   },
   deleteStockChange: async (key) => {

@@ -4,17 +4,20 @@ import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   MATERIAL_UNITS,
+  defaultPlace,
   errorText,
   nzDate,
   nzTime,
   type EmployeeRow,
-  type Material,
   type MaterialStock,
-  type RecordMaterialsInput,
+  type StockPlace,
 } from "@sparkytalk/shared";
 import { api } from "@/lib/api";
 import { useMe } from "./AuthShell";
 import { Modal } from "./Modal";
+
+const STAYS = "stays";
+const BOUGHT = "bought";
 
 type Row = { key: string; materialId: string | null; name: string; unit: string; expected?: number };
 
@@ -43,15 +46,18 @@ export function MaterialForm({
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [who, setWho] = useState(me.id);
   const [date, setDate] = useState(today);
-  const [takenBack, setTakenBack] = useState(false);
-  const [fromStock, setFromStock] = useState(true);
+  const [places, setPlaces] = useState<StockPlace[]>([]);
+  /** null = not picked: that person's van, or the warehouse. */
+  const [picked, setPicked] = useState<string | null>(null);
+  const place = picked ?? defaultPlace(places, who)?.id ?? "";
   const [extra, setExtra] = useState({ name: "", unit: MATERIAL_UNITS[0]! });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([api.employees(), api.materials()])
-      .then(([people, list]: [EmployeeRow[], Material[]]) => {
+    Promise.all([api.employees(), api.materials(), api.stockPlaces()])
+      .then(([people, list, stockPlaces]) => {
+        setPlaces(stockPlaces.filter((p) => p.active));
         setStaff(people.filter((p) => p.active));
         if (kind === "brought") {
           setRows(list.filter((m) => m.active).map((m) => ({ key: `${m.name} ${m.unit}`, materialId: m.id, name: m.name, unit: m.unit })));
@@ -79,11 +85,13 @@ export function MaterialForm({
   async function save() {
     setBusy(true);
     setError(null);
-    const move: RecordMaterialsInput["move"] = kind === "brought" ? "brought" : takenBack ? "taken_back" : "left_on_site";
+    const stays = kind === "left" && (picked ?? STAYS) === STAYS;
+    const move = kind === "brought" ? "brought" : stays ? "left_on_site" : "taken_back";
+    const placeId = stays || picked === BOUGHT ? null : place || undefined;
     // An earlier day has no exact time: brought in the morning, counted at the end of the day.
     const at = date === today ? new Date() : nzTime(date, kind === "brought" ? "07:00" : "18:00");
     try {
-      await api.recordMaterials(siteId, { move, fromStock, at: at.toISOString(), employeeId: who, lines });
+      await api.recordMaterials(siteId, { move, placeId, at: at.toISOString(), employeeId: who, lines });
       onSaved();
     } catch (err) {
       setError(errorText(err));
@@ -119,9 +127,13 @@ export function MaterialForm({
         {kind === "brought" && (
           <label>
             从哪来的
-            <select value={fromStock ? "stock" : "bought"} onChange={(e) => setFromStock(e.target.value === "stock")}>
-              <option value="stock">库存里拿的，会从库存扣掉</option>
-              <option value="bought">新买的，直接送到工地，不动库存</option>
+            <select value={place} onChange={(e) => setPicked(e.target.value)}>
+              {places.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+              <option value={BOUGHT}>新买的，直接送到工地</option>
             </select>
           </label>
         )}
@@ -172,9 +184,13 @@ export function MaterialForm({
         ) : (
           <label>
             剩下的材料
-            <select value={takenBack ? "back" : "stay"} onChange={(e) => setTakenBack(e.target.value === "back")}>
-              <option value="stay">留在工地，下次接着用</option>
-              <option value="back">带走了，放回库存</option>
+            <select value={picked ?? STAYS} onChange={(e) => setPicked(e.target.value)}>
+              <option value={STAYS}>留在工地，下次接着用</option>
+              {places.map((p) => (
+                <option key={p.id} value={p.id}>
+                  带走，放回{p.name}
+                </option>
+              ))}
             </select>
           </label>
         )}

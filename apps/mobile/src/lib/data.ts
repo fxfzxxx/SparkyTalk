@@ -8,28 +8,32 @@ import {
   errorText,
   nzDate,
   addDays,
+  withPendingCounts,
   withPendingMaterials,
   withPendingProgress,
   withPendingSites,
   withPendingVisits,
+  type CountTask,
   type LocalDate,
   type Material,
   type MaterialRecord,
   type OutboxEntry,
   type PlanRow,
   type SiteProgress,
+  type StockPlace,
   type SiteRow,
   type VisitRow,
 } from '@sparkytalk/shared';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
 
 import { api } from '@/lib/api';
 import { readLocal, writeLocal } from '@/lib/local';
 import { getSession } from '@/lib/session';
 
 type Day = { date: LocalDate; plan: PlanRow[]; visits: VisitRow[] };
-/** Data by key, for one person: "sites", "staff", "progress:<site>", "catalogue", "materials:<site>", "me:<date>", "board:<date>". */
+/** Data by key, for one person: "sites", "staff", "progress:<site>", "catalogue", "places", "tasks", "materials:<site>", "me:<date>", "board:<date>". */
 type Cache = { userId: string | null; values: Record<string, unknown> };
 
 const EMPTY: Cache = { userId: null, values: {} };
@@ -81,8 +85,9 @@ function keep(entry: OutboxEntry) {
     if (value) change[key] = fn(value);
   };
   apply<SiteRow[]>('sites', (v) => withPendingSites(v, [entry]));
-  apply<SiteProgress>(`progress:${siteId}`, (v) => withPendingProgress(siteId, v, [entry]));
-  apply<MaterialRecord[]>(`materials:${siteId}`, (v) => withPendingMaterials(siteId, v, [entry]));
+  apply<CountTask[]>('tasks', (v) => withPendingCounts(v, [entry]));
+  if (siteId) apply<SiteProgress>(`progress:${siteId}`, (v) => withPendingProgress(siteId, v, [entry]));
+  if (siteId) apply<MaterialRecord[]>(`materials:${siteId}`, (v) => withPendingMaterials(siteId, v, [entry]));
   for (const key of [`me:${date}`, `board:${date}`]) {
     apply<Day>(key, (v) => ({ ...v, visits: withPendingVisits(date, v.visits, [entry]) }));
   }
@@ -185,6 +190,33 @@ export function useMaterials(siteId: string) {
 export function useCatalogue() {
   const { data, ...rest } = useData<Material[]>('catalogue', api.materials);
   return { materials: data, ...rest };
+}
+
+/** Warehouse and vans. */
+export function usePlaces() {
+  const { data, ...rest } = useData<StockPlace[]>('places', api.stockPlaces);
+  return { places: data, ...rest };
+}
+
+const TASKS_MS = 60_000;
+
+/** What still has to be counted; looks for new tasks while the screen is open. */
+export function useCountTasks() {
+  const { waiting } = useOutbox();
+  const { data, ...rest } = useData<CountTask[]>('tasks', async () => (await api.countTasks()).filter((t) => !t.doneAt));
+  const tasks = useMemo(() => data && withPendingCounts(data, waiting), [data, waiting]);
+  const { reload } = rest;
+  useFocusEffect(
+    useCallback(() => {
+      const timer = setInterval(() => void reload(), TASKS_MS);
+      const front = AppState.addEventListener('change', (state) => state === 'active' && void reload());
+      return () => {
+        clearInterval(timer);
+        front.remove();
+      };
+    }, [reload]),
+  );
+  return { tasks, ...rest };
 }
 
 function useDay(key: 'me' | 'board', date: LocalDate) {

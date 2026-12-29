@@ -1,0 +1,1 @@
+ALTER TABLE "material_records" DROP COLUMN "from_stock";

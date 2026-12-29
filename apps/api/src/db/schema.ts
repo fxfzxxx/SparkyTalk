@@ -1,4 +1,4 @@
-import type { Geofence, GeoPoint, ProposedAction } from "@sparkytalk/shared";
+import type { CountResult, Geofence, GeoPoint, ProposedAction } from "@sparkytalk/shared";
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
@@ -41,6 +41,7 @@ export const visitTypeEnum = pgEnum("visit_type", [
   "manual_checkin",
   "manual_checkout",
 ]);
+export const stockPlaceKindEnum = pgEnum("stock_place_kind", ["warehouse", "van"]);
 export const stockChangeKindEnum = pgEnum("stock_change_kind", ["in", "count"]);
 export const materialMoveEnum = pgEnum("material_move", ["brought", "left_on_site", "taken_back"]);
 export const proposalKindEnum = pgEnum("proposal_kind", ["command", "blueprint"]);
@@ -306,6 +307,22 @@ export const materials = pgTable(
   (t) => [unique("materials_company_name_unit").on(t.companyId, t.name, t.unit)],
 );
 
+/** Where stock is kept: every company has a warehouse, and as many vans as it likes. */
+export const stockPlaces = pgTable(
+  "stock_places",
+  {
+    id: id(),
+    companyId: companyId(),
+    name: text("name").notNull(),
+    kind: stockPlaceKindEnum("kind").notNull(),
+    /** Who drives the van. */
+    employeeId: uuid("employee_id").references(() => employees.id),
+    active: boolean("active").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [index("stock_places_company_idx").on(t.companyId)],
+);
+
 /** Materials brought to a site, or counted there at the end (packages/shared/src/materials.ts). */
 export const materialRecords = pgTable(
   "material_records",
@@ -319,15 +336,15 @@ export const materialRecords = pgTable(
       .notNull()
       .references(() => employees.id),
     move: materialMoveEnum("move").notNull(),
-    /** For what was brought: false = bought on the way, not taken from the stock. */
-    fromStock: boolean("from_stock").notNull().default(true),
+    /** Taken from or brought back to; null = bought on the way, or left on the site. */
+    placeId: uuid("place_id").references(() => stockPlaces.id),
     at: timestamp("at", { withTimezone: true }).notNull(),
     createdAt: createdAt(),
   },
   (t) => [index("material_records_company_site_idx").on(t.companyId, t.siteId, t.at)],
 );
 
-/** Deliveries and counts; the rest of the stock follows from material_records (packages/shared/src/inventory.ts). */
+/** Deliveries, moves and counts; the rest of the stock follows from material_records (packages/shared/src/inventory.ts). */
 export const stockChanges = pgTable(
   "stock_changes",
   {
@@ -339,12 +356,42 @@ export const stockChanges = pgTable(
     employeeId: uuid("employee_id")
       .notNull()
       .references(() => employees.id),
+    placeId: uuid("place_id")
+      .notNull()
+      .references(() => stockPlaces.id),
+    /** Moved from another place instead of bought. */
+    fromPlaceId: uuid("from_place_id").references(() => stockPlaces.id),
     kind: stockChangeKindEnum("kind").notNull(),
     quantity: doublePrecision("quantity").notNull(),
     note: text("note"),
     at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("stock_changes_company_idx").on(t.companyId, t.materialId, t.at)],
+);
+
+/** Someone has to count what is in a van, the warehouse or on a site. */
+export const countTasks = pgTable(
+  "count_tasks",
+  {
+    id: id(),
+    companyId: companyId(),
+    placeId: uuid("place_id").references(() => stockPlaces.id),
+    siteId: uuid("site_id").references(() => sites.id, { onDelete: "cascade" }),
+    assigneeId: uuid("assignee_id")
+      .notNull()
+      .references(() => employees.id),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => employees.id),
+    due: date("due", { mode: "string" }).notNull(),
+    note: text("note"),
+    createdAt: createdAt(),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    doneBy: uuid("done_by").references(() => employees.id),
+    result: jsonb("result").$type<CountResult[]>(),
+  },
+  (t) => [index("count_tasks_company_idx").on(t.companyId, t.createdAt)],
 );
 
 export const materialLines = pgTable(

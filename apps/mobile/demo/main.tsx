@@ -8,6 +8,7 @@ import MeScreen from '../src/app/(tabs)/me';
 import SitesScreen from '../src/app/(tabs)/sites';
 import TalkScreen from '../src/app/(tabs)/talk';
 import LoginScreen from '../src/app/login';
+import CountScreen from '../src/app/count/[id]';
 import MaterialScreen from '../src/app/stock/[id]';
 import SiteScreen from '../src/app/site/[id]';
 import { TabBar } from '../src/components/tab-bar';
@@ -32,6 +33,7 @@ function Phone() {
   const path = usePath();
   if (!useSession()) return <LoginScreen />;
   if (path.startsWith('/stock/')) return <MaterialScreen key={path} />;
+  if (path.startsWith('/count/')) return <CountScreen key={path} />;
   if (path.startsWith('/site/')) return <SiteScreen key={path} />;
   const tab = (path.slice(1) || 'index') as keyof typeof SCREENS;
   const Tab = SCREENS[tab];

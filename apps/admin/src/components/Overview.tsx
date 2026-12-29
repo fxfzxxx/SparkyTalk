@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import {
   attentionItems,
   nzDate,
+  type CountTask,
   type EmployeeRow,
   type SiteRow,
   type AttentionItem,
@@ -14,6 +15,7 @@ import { useDataChanged } from "@/lib/events";
 interface Overview {
   sites: SiteRow[];
   staff: EmployeeRow[];
+  tasks: CountTask[];
   /** Today's items, whatever day the open page shows. */
   attention: AttentionItem[];
 }
@@ -27,9 +29,9 @@ export function OverviewProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<Overview | null>(null);
   const load = useCallback(() => {
     const date = nzDate();
-    Promise.all([api.sites(), api.employees(), api.board(date)])
-      .then(([sites, staff, { plan, visits }]) =>
-        setData({ sites, staff, attention: attentionItems({ date, plan, visits, staff, sites }) }),
+    Promise.all([api.sites(), api.employees(), api.board(date), api.countTasks()])
+      .then(([sites, staff, { plan, visits }, tasks]) =>
+        setData({ sites, staff, tasks, attention: attentionItems({ date, plan, visits, staff, sites, tasks }) }),
       )
       .catch(() => undefined); // the open page reports connection problems
   }, []);
