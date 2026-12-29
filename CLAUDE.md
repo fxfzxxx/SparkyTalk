@@ -40,7 +40,7 @@
 - 手机端：Expo Router，页面在 `apps/mobile/src/app/`：`login`、`(tabs)/` 今天（工人 / 老板两种首页）· 工地 · AI · 我、`site/[id]`。风格同后台，颜色在 `src/lib/theme.ts`，公用组件在 `src/components/ui.tsx`。地理围栏在 `src/lib/geofence.ts`，需 dev build，Expo Go 不支持。改 Expo 相关代码前先读 `apps/mobile/AGENTS.md`。
 - 手机端所有写操作都走离线队列 `outbox.add()`（`packages/shared/src/outbox.ts`，有测试；手机端接线在 `src/lib/data.ts`），不要直接调写接口。先存手机，有网按顺序上传；界面 = 上次服务器数据 + 未上传记录。打卡和备注带手机生成的 id，重传不会重复。
 - 手机端进度按“阶段 × 楼层”点（没开始 / 在做 / 完成），个别房间单独勾，改错用“撤销”，不弹确认框。底层仍按房间 × 阶段存。
-- 手机演示页：`pnpm --filter @sparkytalk/mobile demo:build` 把真实手机界面打成一个 HTML（`apps/mobile/demo/`），和后台演示共用 `apps/admin/demo/mock-api.ts`，可切换工人 / 老板、模拟没信号。
+- 手机演示页：`pnpm --filter @sparkytalk/mobile demo:build` 把真实手机界面打成一个 HTML（`apps/mobile/demo/`），和后台演示共用 `apps/admin/demo/mock-api.ts`，可切换工人 / 老板、模拟没信号。线上是 Railway 的 `mobile-demo` 服务，跟随开发分支自动部署（`demo:build` + `demo:start`），只有假数据，不连 API。
 - 两端共用的规则在 `packages/shared`：`attention.ts`（需要处理）、`timeline.ts`（到离场配对）、`errors.ts`（错误转中文）、`site-color.ts`。
 - 产品路线（2026-12 定）：① 后台能完整手动操作（已完成）→ ② 手机端完整：工地详情、改进度、离场打卡、离线队列、老板首页（代码已完成，待真机测试）→ ③ 开票 + 催收 → ④ 打磨：语音录音、推送、中英文、新用户引导。AI 报价、收据识别、Xero 之后再做。
 - 待做：正式 Auth（手机号验证码、邀请）、语音录音 + STT（目前只能输入文字）、推送通知、手机上手动排班、确认卡片上直接修正未匹配的人/工地。
