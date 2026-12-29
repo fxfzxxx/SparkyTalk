@@ -58,7 +58,7 @@ export default function ReportsPage() {
   const [report, setReport] = useState<WorkReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<"sites" | "people" | "materials">("sites");
-  const [open, setOpen] = useState<{ kind: "site" | "person"; id: string } | "materials" | null>(null);
+  const [open, setOpen] = useState<{ kind: "site" | "person" | "material"; id: string } | "materials" | null>(null);
   const [version, setVersion] = useState(0);
   useDataChanged(useReload(setVersion));
 
@@ -164,7 +164,7 @@ export default function ReportsPage() {
           <div key={tab} className="tab-body">
             {tab === "sites" && <SitesTable report={report} onOpen={(id) => setOpen({ kind: "site", id })} />}
             {tab === "people" && <PeopleTable report={report} onOpen={(id) => setOpen({ kind: "person", id })} />}
-            {tab === "materials" && <MaterialsTable report={report} />}
+            {tab === "materials" && <MaterialsTable report={report} onOpen={(id) => setOpen({ kind: "material", id })} />}
           </div>
         </section>
       )}
@@ -173,6 +173,8 @@ export default function ReportsPage() {
       {report && open && open !== "materials" &&
         (open.kind === "site" ? (
           <SiteDetail report={report} id={open.id} onClose={() => setOpen(null)} />
+        ) : open.kind === "material" ? (
+          <MaterialDetail report={report} id={open.id} onClose={() => setOpen(null)} />
         ) : (
           <PersonDetail report={report} id={open.id} onClose={() => setOpen(null)} />
         ))}
@@ -254,7 +256,7 @@ function SitesTable({ report, onOpen }: { report: WorkReport; onOpen: (id: strin
 function PeopleTable({ report, onOpen }: { report: WorkReport; onOpen: (id: string) => void }) {
   const rows = report.people
     .map((p) => ({ ...p, ...pick(report, "employeeId", p.id) }))
-    .filter((p) => p.stays.length || p.work.length || p.moves.length || p.notes.length)
+    .filter((p) => p.stays.length || p.work.length || p.notes.length)
     .sort((a, b) => totalMinutes(b.stays) - totalMinutes(a.stays));
   if (!rows.length) return <Empty title="这段时间没有记录">换一个时间段看看</Empty>;
   return (
@@ -295,62 +297,93 @@ function PeopleTable({ report, onOpen }: { report: WorkReport; onOpen: (id: stri
   );
 }
 
-function MaterialsTable({ report }: { report: WorkReport }) {
-  const key = (m: { name: string; unit: string }) => `${m.name.toLowerCase()} ${m.unit}`;
-  const rows = sumMaterials([
-    ...report.moves,
-    ...report.uses,
-    ...report.stock.filter((s) => s.onSite).map((s) => ({ ...s, quantity: s.onSite })),
-  ]).map((m) => {
-    const mine = <T extends { name: string; unit: string }>(list: T[]) => list.filter((x) => key(x) === key(m));
-    const sum = (list: { name: string; unit: string; quantity: number }[]) => sumMaterials(list)[0]?.quantity ?? 0;
-    const stock = mine(report.stock);
-    return {
-      ...m,
-      brought: sum(mine(report.moves).filter((x) => x.move === "brought")),
-      back: sum(mine(report.moves).filter((x) => x.move === "taken_back")),
-      used: sum(mine(report.uses)),
-      onSite: sum(stock.map((s) => ({ ...s, quantity: s.onSite }))),
-      open: stock.filter((s) => s.uncountedSince).map((s) => nameIn(report.sites, s.siteId)),
-      where: [...groupBy(mine(report.uses), (u) => u.siteId)]
-        .map(([id, uses]) => `${nameIn(report.sites, id)} ${sum(uses)}`)
-        .join("、"),
-    };
-  });
-  if (!rows.length) return <Empty title="这段时间没有材料记录">在工地页的「材料」里，或者工人在手机上记录</Empty>;
+const materialKey = (m: { name: string; unit: string }) => `${m.name.toLowerCase()} ${m.unit}`;
+
+/** How much was used, most sites first. What came and went is on each site's own page. */
+function MaterialsTable({ report, onOpen }: { report: WorkReport; onOpen: (key: string) => void }) {
+  const rows = [...groupBy(report.uses, materialKey)]
+    .map(([key, uses]) => ({ key, ...sumMaterials(uses)[0]!, sites: groupBy(uses, (u) => u.siteId).size }))
+    .filter((m) => m.quantity)
+    .sort((x, y) => y.sites - x.sites || x.name.localeCompare(y.name, "zh-CN"));
+  const open = groupBy(report.stock.filter((s) => s.uncountedSince), (s) => s.siteId);
   return (
-    <div className="scroll-x">
-      <table className="list numbers">
-        <thead>
-          <tr>
-            <th>材料</th>
-            <th>带去</th>
-            <th>用了</th>
-            <th>带走</th>
-            <th>还在工地</th>
-            <th>用在哪</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((m) => (
-            <tr key={key(m)}>
-              <td>
-                {m.name}
-                <small>{m.unit}</small>
-              </td>
-              <td>{m.brought || "—"}</td>
-              <td><b>{m.used || "—"}</b></td>
-              <td>{m.back || "—"}</td>
-              <td>
-                {m.onSite || "—"}
-                {m.open.length > 0 && <small className="warn-text">{m.open.join("、")} 还没记剩余</small>}
-              </td>
-              <td className="clip"><OrDash text={m.where} /></td>
-            </tr>
+    <>
+      {open.size > 0 && (
+        <p className="warn-note">
+          还没记剩余，用量没算进来：
+          {[...open].map(([id, list]) => `${nameIn(report.sites, id)}（${list.map((s) => s.name).join("、")}）`).join("、")}
+        </p>
+      )}
+      {rows.length === 0 ? (
+        <Empty title="这段时间还没有算出用量">工人记了带去的材料，收工时再记剩多少，这里就会显示用了多少</Empty>
+      ) : (
+        <div className="scroll-x">
+          <table className="list numbers">
+            <thead>
+              <tr>
+                <th>材料</th>
+                <th>用量</th>
+                <th>用在几个工地</th>
+                <th><span className="sr-only">操作</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((m) => (
+                <tr key={m.key} className="linked" onClick={() => onOpen(m.key)}>
+                  <td>{m.name}</td>
+                  <td><b>{quantityText(m)}</b></td>
+                  <td>{m.sites}</td>
+                  <td className="cell-actions">
+                    <button className="text">详情</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+}
+
+function MaterialDetail({ report, id, onClose }: { report: WorkReport; id: string; onClose: () => void }) {
+  const uses = report.uses.filter((u) => materialKey(u) === id);
+  const total = sumMaterials(uses)[0];
+  const sites = [...groupBy(uses, (u) => u.siteId)]
+    .map(([siteId, list]) => ({ siteId, list, ...sumMaterials(list)[0]! }))
+    .sort((a, b) => b.quantity - a.quantity);
+  const open = report.stock.filter((s) => materialKey(s) === id && s.uncountedSince);
+  if (!total) return null;
+  return (
+    <Modal title={total.name} onClose={onClose}>
+      <div className="detail">
+        <p className="muted">
+          {shortDate(report.from)} 到 {shortDate(report.to)}，一共用了 {quantityText(total)}
+        </p>
+        <Part title="用在哪个工地">
+          {sites.map((s) => (
+            <div key={s.siteId} className="detail-day">
+              <div className="detail-row">
+                <Link className="site-name" href={`/sites/${s.siteId}`}>
+                  <i className={siteColor(s.siteId)} aria-hidden /> {nameIn(report.sites, s.siteId)}
+                </Link>
+                <b>{quantityText(s)}</b>
+              </div>
+              {[...groupBy(s.list, (u) => u.date)].map(([date, list]) => (
+                <div key={date} className="detail-row muted small">
+                  <span>{shortDate(date)}</span>
+                  <span>{quantityText(sumMaterials(list)[0]!)}</span>
+                </div>
+              ))}
+            </div>
           ))}
-        </tbody>
-      </table>
-    </div>
+        </Part>
+        {open.length > 0 && (
+          <p className="warn-text">还没记剩余，用量没算进来：{open.map((s) => nameIn(report.sites, s.siteId)).join("、")}</p>
+        )}
+        <p className="muted small">用量记在清点剩余的那天。</p>
+      </div>
+    </Modal>
   );
 }
 
@@ -451,7 +484,7 @@ function SiteDetail({ report, id, onClose }: { report: WorkReport; id: string; o
 
 function PersonDetail({ report, id, onClose }: { report: WorkReport; id: string; onClose: () => void }) {
   const mine = pick(report, "employeeId", id);
-  const days = [...new Set([...mine.stays, ...mine.work, ...mine.notes, ...mine.moves].map((x) => x.date))].sort().reverse();
+  const days = [...new Set([...mine.stays, ...mine.work, ...mine.notes].map((x) => x.date))].sort().reverse();
   return (
     <Modal title={nameIn(report.people, id)} onClose={onClose}>
       <div className="detail">
@@ -460,13 +493,12 @@ function PersonDetail({ report, id, onClose }: { report: WorkReport; id: string;
         </p>
         {days.map((date) => {
           const on = <T extends { date: string }>(list: T[]) => list.filter((x) => x.date === date);
-          const sites = [...new Set([...on(mine.stays), ...on(mine.work), ...on(mine.moves), ...on(mine.notes)].map((x) => x.siteId))];
+          const sites = [...new Set([...on(mine.stays), ...on(mine.work), ...on(mine.notes)].map((x) => x.siteId))];
           return (
             <Part key={date} title={`${shortDate(date)} ${dayName(date)}`}>
               {sites.map((siteId) => {
                 const at = <T extends { siteId: string }>(list: T[]) => list.filter((x) => x.siteId === siteId);
                 const stays = at(on(mine.stays));
-                const moves = groupBy(at(on(mine.moves)), (m) => (m.move === "brought" ? "带来" : m.move === "taken_back" ? "带走" : "清点后剩"));
                 return (
                   <div key={siteId} className="detail-day">
                     <div className="detail-row">
@@ -479,11 +511,6 @@ function PersonDetail({ report, id, onClose }: { report: WorkReport; id: string;
                       <small>{stays.map((s) => `${clock(s.start)}–${s.end !== null ? clock(s.end) : s.minutes === null ? "没打离场卡" : "现在"}`).join("、")}</small>
                     )}
                     <WorkLines work={at(on(mine.work))} />
-                    {[...moves].map(([label, lines]) => (
-                      <p key={label}>
-                        {label}：{materialText(lines)}
-                      </p>
-                    ))}
                     {at(on(mine.notes)).map((n, i) => (
                       <p key={i}>备注：{n.note}</p>
                     ))}

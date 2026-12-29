@@ -233,6 +233,8 @@ move("mike", "smith", "brought", past(5, "07:58"), [["2.5 线", 200], ["底盒",
 move("mike", "smith", "left_on_site", past(5, "16:00"), [["2.5 线", 200], ["底盒", 6]]);
 move("li", "smith", "brought", past(1, "07:50"), [["1.0 线", 100], ["1.5 线", 200]]);
 move("mike", "smith", "left_on_site", past(1, "16:00"), [["1.0 线", 45], ["1.5 线", 70], ["2.5 线", 60]]);
+move("zhang", "wang", "brought", past(3, "07:45"), [["1.5 线", 100], ["开关", 10]]);
+move("zhang", "wang", "left_on_site", past(2, "15:30"), [["1.5 线", 15], ["开关", 4]]);
 move("li", "cafe", "brought", past(3, "08:05"), [["LED 灯", 18], ["开关", 6]]);
 move("li", "cafe", "taken_back", past(1, "11:45"), [["LED 灯", 4], ["开关", 0]]);
 move("zhang", "wang", "brought", past(0, "07:45"), [["1.5 线", 200], ["底盒", 30]]);

@@ -414,6 +414,7 @@ select.st.done { background: var(--lime); }
 .period { display: flex; gap: 10px; align-items: center; min-width: 0; }
 .period input { min-width: 0; }
 .warn-note { padding: 10px 16px; font-size: 13.5px; color: var(--cream-text); background: var(--cream); border-radius: 18px; }
+.tab-body > .warn-note { margin: 0 6px 12px; }
 .faces { display: inline-flex; padding-left: 8px; }
 .faces .avatar { margin-left: -8px; border: 2px solid var(--surface); }
 .detail { display: grid; flex: none; gap: 22px; padding: 0 24px 24px; }

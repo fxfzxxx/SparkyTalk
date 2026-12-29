@@ -44,7 +44,7 @@
 - 手机端网页版（真数据）：后台网址加 `/m`，和后台同一个服务、API 和数据库。后台的 `build` 会先跑 `apps/mobile/scripts/build-web.mjs`，把 Expo 网页版导出到 `apps/admin/public/m`（gitignore）。新页面的路径不能以 `m` 开头（如 `/material`）：Expo 会把开头的 `/m` 当网址前缀删掉，跳转就找不到页面。网页版没有后台自动打卡（地理围栏），没信号时也打不开新页面，这两样要装真 app。
 - 两端共用的规则在 `packages/shared`：`attention.ts`（需要处理）、`timeline.ts`（到离场配对）、`errors.ts`（错误转中文）、`site-color.ts`。
 - 材料：谁带了什么去工地、收工时剩多少（留在工地 / 带走），**用量 = 带来 − 剩下，由代码算，不手填**，规则和测试在 `packages/shared/src/materials.ts`。表 `materials`（公司清单，默认 `DEFAULT_MATERIALS`）、`material_records`、`material_lines`。后台在工地页“材料”标签，手机在工地页材料卡片；离场后没记剩余会提醒工人，也进后台“需要处理”。清单里没有的材料可以直接写名字，自动加进清单。
-- 总结页 `/reports`（按工地 / 员工 / 材料，任选时间段）：`GET /v1/reports/work`，计算在 `packages/shared/src/report.ts`。没打离场卡的不算工时，单独提示；午休不扣。
+- 总结页 `/reports`（按工地 / 员工 / 材料，任选时间段）：`GET /v1/reports/work`，计算在 `packages/shared/src/report.ts`。没打离场卡的不算工时，单独提示；午休不扣。“按材料”只列用量，点开看每个工地用了多少；带来 / 带走只在工地页的“材料”里看，不放进总结。
 - 改进度必须走 `apps/api/src/lib/progress.ts`，它会同时写 `work_log`（谁在什么时候做了什么）；不要直接改 `room_progress` / `site_items` 的状态。
 - 产品路线（2026-12 定）：① 后台能完整手动操作（已完成）→ ② 手机端完整：工地详情、改进度、离场打卡、离线队列、老板首页（代码已完成，待真机测试）→ ③ 开票 + 催收 → ④ 打磨：语音录音、推送、中英文、新用户引导。AI 报价、收据识别、Xero 之后再做。
 - 待做：语音记材料、材料价格和成本、正式 Auth（手机号验证码、邀请）、语音录音 + STT（目前只能输入文字）、推送通知、手机上手动排班、确认卡片上直接修正未匹配的人/工地。
