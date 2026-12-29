@@ -45,7 +45,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "demo:build": "node demo/build.mjs",
-    "demo:start": "node demo/serve.mjs",
+    "web:build": "node scripts/build-web.mjs",
     "lint": "expo lint",
     "typecheck": "node scripts/ensure-expo-env.mjs && tsc --noEmit"
   },
