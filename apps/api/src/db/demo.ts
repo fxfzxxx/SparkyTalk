@@ -6,21 +6,22 @@
  */
 import {
   DEFAULT_SITE_ITEMS,
-  NZ_TIME_ZONE,
   addDays,
   nzDate,
+  nzTime,
   startOfWeek,
   type ProgressStatus,
   type SchedulePeriod,
   type Stage,
 } from "@sparkytalk/shared";
 import { and, eq } from "drizzle-orm";
+import { saveMaterialRecord } from "../lib/materials";
+import { setItemStatus, setRoomProgress } from "../lib/progress";
 import { createSite, loadSites } from "../lib/sites";
 import { db, type Tx } from "./client";
 import {
   employees,
   jobs,
-  roomProgress,
   scheduleEntries,
   siteItems,
   siteNotes,
@@ -52,15 +53,6 @@ if (done) {
 
 const today = nzDate();
 const monday = startOfWeek(today);
-
-/** The instant of a New Zealand wall-clock time today, in summer or winter time. */
-function nzToday(time: string): Date {
-  const candidates = ["+13:00", "+12:00"].map((offset) => new Date(`${today}T${time}:00${offset}`));
-  return candidates.find(
-    (d) =>
-      d.toLocaleTimeString("en-GB", { timeZone: NZ_TIME_ZONE, hour: "2-digit", minute: "2-digit" }) === time,
-  )!;
-}
 
 async function addSite(
   tx: Tx,
@@ -150,7 +142,7 @@ await db.transaction(async (tx) => {
   await shift(li, wang, today, "prewire", "打洞/布管");
 
   const visit = (employeeId: string, siteId: string, type: "enter" | "exit" | "manual_checkin", time: string) =>
-    tx.insert(siteVisits).values({ companyId, employeeId, siteId, type, at: nzToday(time) });
+    tx.insert(siteVisits).values({ companyId, employeeId, siteId, type, at: nzTime(today, time) });
   await visit(zhang, wang, "enter", "07:42");
   await visit(zhang, wang, "exit", "12:05");
   await visit(zhang, smith, "enter", "12:38");
@@ -158,6 +150,7 @@ await db.transaction(async (tx) => {
   await visit(li, cafe, "enter", "08:10");
 
   const all = await loadSites(tx, companyId);
+  const as = (id: string) => ({ id, companyId, name: "", role: "worker" as const });
   const progress = async (
     siteId: string,
     level: string,
@@ -167,10 +160,11 @@ await db.transaction(async (tx) => {
     remainingDays: number | null = null,
   ) => {
     const rooms = all.find((s) => s.id === siteId)!.levels.find((l) => l.name === level)!.rooms;
-    await tx.insert(roomProgress).values(
-      rooms
-        .filter((r) => !only || only.includes(r.name))
-        .map((r) => ({ roomId: r.id, stage, status, remainingDays, updatedBy: zhang })),
+    await setRoomProgress(
+      tx,
+      as(zhang),
+      siteId,
+      rooms.filter((r) => !only || only.includes(r.name)).map((r) => ({ roomId: r.id, stage, status, remainingDays })),
     );
   };
   await progress(smith, "一楼", "prewire", "done");
@@ -186,16 +180,24 @@ await db.transaction(async (tx) => {
   await progress(cafe, "店面", "fit_off", "in_progress", ["后厨"], 1);
 
   const item = (siteId: string, name: string, status: ProgressStatus, remainingDays: number | null = null) =>
-    tx
-      .update(siteItems)
-      .set({ status, remainingDays, updatedBy: mike })
-      .where(and(eq(siteItems.siteId, siteId), eq(siteItems.name, name)));
+    setItemStatus(tx, as(mike), siteId, all.find((s) => s.id === siteId)!.items.find((i) => i.name === name)!.id, {
+      status,
+      remainingDays,
+    });
   await item(smith, "主线缆", "done");
   await item(smith, "配电箱", "in_progress", 0.5);
   await item(wang, "主线缆", "in_progress", 1);
   await tx
     .insert(siteItems)
     .values({ siteId: smith, name: "EV 充电桩", aliases: [], sortOrder: DEFAULT_SITE_ITEMS.length });
+
+  const line = (name: string, unit: string, quantity: number) => ({ materialId: null, name, unit, quantity });
+  const bring = (employeeId: string, siteId: string, time: string, lines: ReturnType<typeof line>[]) => {
+    const at = nzTime(today, time);
+    return saveMaterialRecord(tx, companyId, siteId, employeeId, { move: "brought", at: at.toISOString(), lines }, at);
+  };
+  await bring(zhang, wang, "07:45", [line("1.5 线", "米", 200), line("底盒", "个", 30)]);
+  await bring(mike, smith, "07:58", [line("2.5 线", "米", 100), line("插座", "个", 20)]);
 
   await tx.insert(siteNotes).values([
     { companyId, siteId: smith, note: "客户想在厨房多加两个插座，等老板报价", createdBy: mike },

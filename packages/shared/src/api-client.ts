@@ -23,6 +23,8 @@ import type {
 } from "./schemas/domain";
 import type { BlueprintExtraction, CommandInterpretation, ProposedAction } from "./schemas/ai";
 import type { LocalDate } from "./dates";
+import type { CreateMaterialInput, Material, MaterialRecord, RecordMaterialsInput, UpdateMaterialInput } from "./materials";
+import type { WorkReport } from "./report";
 import type { CommandStats, CommandStreamEvent } from "./progress";
 import type { Role, SchedulePeriod, ScheduleEntryStatus, SiteVisitEventType, Stage } from "./enums";
 
@@ -209,6 +211,17 @@ export function createApiClient({
       patch(`/v1/sites/${siteId}/items/${itemId}`, input),
     deleteSiteItem: (siteId: string, itemId: string) =>
       request(`/v1/sites/${siteId}/items/${itemId}`, { method: "DELETE" }),
+    /** The company's list, including materials no longer in use. */
+    materials: () => request<Material[]>("/v1/materials"),
+    createMaterial: (input: CreateMaterialInput) => post<Material>("/v1/materials", input),
+    updateMaterial: (id: string, input: UpdateMaterialInput) => patch(`/v1/materials/${id}`, input),
+    /** Everything brought to and left at a site, newest first. */
+    siteMaterials: (siteId: string) => request<MaterialRecord[]>(`/v1/sites/${siteId}/materials`),
+    recordMaterials: (siteId: string, input: RecordMaterialsInput) => post(`/v1/sites/${siteId}/materials`, input),
+    /** Workers can only delete their own. */
+    deleteMaterialRecord: (siteId: string, recordId: string) =>
+      request(`/v1/sites/${siteId}/materials/${recordId}`, { method: "DELETE" }),
+    workReport: (from: LocalDate, to: LocalDate) => request<WorkReport>(`/v1/reports/work?from=${from}&to=${to}`),
     board: (date?: LocalDate) =>
       request<{ date: LocalDate; plan: PlanRow[]; visits: VisitRow[] }>(
         `/v1/schedule${date ? `?date=${date}` : ""}`,

@@ -43,6 +43,13 @@
       "when": 1797904735485,
       "tag": "0005_periods_active_archived",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798508904249,
+      "tag": "0006_materials_and_work_log",
+      "breakpoints": true
     }
   ]
 }

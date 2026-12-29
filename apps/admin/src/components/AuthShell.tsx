@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, CalendarDays, ChevronDown, ChevronRight, LayoutGrid, LogOut, PanelLeft, Sparkles, Users, X, Zap } from "lucide-react";
+import { Building2, ChartNoAxesColumn, CalendarDays, ChevronDown, ChevronRight, LayoutGrid, LogOut, PanelLeft, Sparkles, Users, X, Zap } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
@@ -27,6 +27,7 @@ const NAV = [
   { href: "/schedule", label: "排班", Icon: CalendarDays },
   { href: "/sites", label: "工地", Icon: Building2 },
   { href: "/employees", label: "员工", Icon: Users },
+  { href: "/reports", label: "总结", Icon: ChartNoAxesColumn },
 ];
 
 const AiPanelContext = createContext<() => void>(() => undefined);

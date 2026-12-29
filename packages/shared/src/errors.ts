@@ -15,6 +15,7 @@ const MESSAGES: Record<string, string> = {
   already_resolved: "这条提议已经处理过了",
   unresolved: "还有没认出来的人或工地，请先告诉 AI 是哪个",
   conversation_not_found: "找不到之前的对话，请重新说一遍",
+  material_exists: "材料清单里已经有这一项了，看看是不是停用了",
   unknown_room_or_level: "房间结构已被别人改动，请刷新后再改",
 };
 

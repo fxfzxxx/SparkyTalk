@@ -3,11 +3,15 @@ import {
   AddSiteItemInput,
   AddSiteNoteInput,
   CreateSiteInput,
+  RecordMaterialsInput,
   SetRoomProgressInput,
   SetSiteItemStatusInput,
   SetSiteLocationInput,
   UpdateSiteInput,
+  groupBy,
+  materialStock,
   siteProgressTotals,
+  uncounted,
   type SiteProgress,
   type SiteRow,
   type Stage,
@@ -16,9 +20,11 @@ import { and, desc, eq, inArray, isNull, max } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "../db/client";
-import { employees, levels, roomProgress, rooms, siteItems, siteNotes, sites } from "../db/schema";
+import { employees, levels, materialRecords, roomProgress, rooms, siteItems, siteNotes, sites } from "../db/schema";
 import { isManager, requireManager, type AppEnv } from "../lib/auth";
 import { idParam } from "../lib/http";
+import { loadMaterialRecords, saveMaterialRecord } from "../lib/materials";
+import { pastTime, setItemStatus, setRoomProgress } from "../lib/progress";
 import { UnknownStructureError, createSite, loadSites, updateStructure } from "../lib/sites";
 
 async function ownSite(id: string, companyId: string) {
@@ -32,8 +38,9 @@ async function ownSite(id: string, companyId: string) {
 export const siteRoutes = new Hono<AppEnv>()
   .get("/", async (c) => {
     const { companyId } = c.get("user");
-    const [list, cells] = await Promise.all([
+    const [list, moves, cells] = await Promise.all([
       loadSites(db, companyId),
+      loadMaterialRecords(db, companyId),
       db
         .select({ roomId: roomProgress.roomId, stage: roomProgress.stage })
         .from(roomProgress)
@@ -44,11 +51,16 @@ export const siteRoutes = new Hono<AppEnv>()
     ]);
     const stages = new Map<string, Stage[]>();
     for (const c of cells) stages.set(c.roomId, [...(stages.get(c.roomId) ?? []), c.stage]);
+    const materials = groupBy(moves, (m) => m.siteId);
     const rows: SiteRow[] = list.map((s) => {
       const done = s.levels.flatMap((l) =>
         l.rooms.flatMap((r) => (stages.get(r.id) ?? []).map((stage) => ({ roomId: r.id, stage }))),
       );
-      return { ...s, progress: siteProgressTotals(s, done) };
+      return {
+        ...s,
+        progress: siteProgressTotals(s, done),
+        uncounted: uncounted(materialStock(materials.get(s.id) ?? []).stock),
+      };
     });
     return c.json(rows);
   })
@@ -138,30 +150,11 @@ export const siteRoutes = new Hono<AppEnv>()
   /** Tick off progress by hand; workers may do this too. */
   .put("/:id/progress", idParam, zValidator("json", SetRoomProgressInput), async (c) => {
     const user = c.get("user");
-    const { updates } = c.req.valid("json");
+    const { updates, at } = c.req.valid("json");
     const site = await ownSite(c.req.valid("param").id, user.companyId);
     if (!site) return c.json({ error: "not_found" }, 404);
-    const roomIds = [...new Set(updates.map((u) => u.roomId))];
-    const found = await db
-      .select({ id: rooms.id })
-      .from(rooms)
-      .innerJoin(levels, eq(rooms.levelId, levels.id))
-      .where(and(eq(levels.siteId, site.id), inArray(rooms.id, roomIds)));
-    if (found.length !== roomIds.length) return c.json({ error: "unknown_room_or_level" }, 422);
-    await db.transaction(async (tx) => {
-      for (const u of updates) {
-        const values = {
-          status: u.status,
-          remainingDays: u.status === "in_progress" ? u.remainingDays : null,
-          updatedBy: user.id,
-          updatedAt: new Date(),
-        };
-        await tx
-          .insert(roomProgress)
-          .values({ roomId: u.roomId, stage: u.stage, ...values })
-          .onConflictDoUpdate({ target: [roomProgress.roomId, roomProgress.stage], set: values });
-      }
-    });
+    const saved = await db.transaction((tx) => setRoomProgress(tx, user, site.id, updates, pastTime(at)));
+    if (!saved) return c.json({ error: "unknown_room_or_level" }, 422);
     return c.json({ ok: true });
   })
   .post("/:id/notes", idParam, zValidator("json", AddSiteNoteInput), async (c) => {
@@ -185,20 +178,53 @@ export const siteRoutes = new Hono<AppEnv>()
     async (c) => {
       const user = c.get("user");
       const { id, itemId } = c.req.valid("param");
-      const { status, remainingDays } = c.req.valid("json");
+      const { at, ...change } = c.req.valid("json");
       const site = await ownSite(id, user.companyId);
       if (!site) return c.json({ error: "not_found" }, 404);
-      const updated = await db
-        .update(siteItems)
-        .set({
-          status,
-          remainingDays: status === "in_progress" ? remainingDays : null,
-          updatedBy: user.id,
-          updatedAt: new Date(),
-        })
-        .where(and(eq(siteItems.id, itemId), eq(siteItems.siteId, site.id)))
-        .returning({ id: siteItems.id });
-      if (!updated.length) return c.json({ error: "not_found" }, 404);
+      const saved = await db.transaction((tx) => setItemStatus(tx, user, site.id, itemId, change, pastTime(at)));
+      if (!saved) return c.json({ error: "not_found" }, 404);
+      return c.json({ ok: true });
+    },
+  )
+  .get("/:id/materials", idParam, async (c) => {
+    const { companyId } = c.get("user");
+    const site = await ownSite(c.req.valid("param").id, companyId);
+    if (!site) return c.json({ error: "not_found" }, 404);
+    return c.json(await loadMaterialRecords(db, companyId, { siteId: site.id }));
+  })
+  /** What someone brought, or what was left at the end. The office can record it for someone else. */
+  .post("/:id/materials", idParam, zValidator("json", RecordMaterialsInput), async (c) => {
+    const user = c.get("user");
+    const input = c.req.valid("json");
+    const site = await ownSite(c.req.valid("param").id, user.companyId);
+    if (!site) return c.json({ error: "not_found" }, 404);
+    const who = input.employeeId ?? user.id;
+    if (who !== user.id) {
+      if (!isManager(user)) return c.json({ error: "forbidden" }, 403);
+      const [person] = await db
+        .select({ id: employees.id })
+        .from(employees)
+        .where(and(eq(employees.id, who), eq(employees.companyId, user.companyId)));
+      if (!person) return c.json({ error: "unknown_employee" }, 422);
+    }
+    await db.transaction((tx) => saveMaterialRecord(tx, user.companyId, site.id, who, input, pastTime(input.at)));
+    return c.json({ ok: true }, 201);
+  })
+  /** Already gone counts as done, so a phone can send it again. */
+  .delete(
+    "/:id/materials/:recordId",
+    zValidator("param", z.object({ id: z.string().uuid(), recordId: z.string().uuid() })),
+    async (c) => {
+      const user = c.get("user");
+      const { id, recordId } = c.req.valid("param");
+      const mine = and(
+        eq(materialRecords.id, recordId),
+        eq(materialRecords.siteId, id),
+        eq(materialRecords.companyId, user.companyId),
+      );
+      const [record] = await db.select({ employeeId: materialRecords.employeeId }).from(materialRecords).where(mine);
+      if (record && record.employeeId !== user.id && !isManager(user)) return c.json({ error: "forbidden" }, 403);
+      await db.delete(materialRecords).where(mine);
       return c.json({ ok: true });
     },
   )

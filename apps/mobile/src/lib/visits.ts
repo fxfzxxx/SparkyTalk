@@ -29,11 +29,3 @@ export function staysOf(visits: VisitRow[]) {
   const last = stays.at(-1);
   return { stays, current: last && last.end === null ? last : null };
 }
-
-/** "7:42" minutes → "2 小时 10 分" */
-export function duration(minutes: number) {
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  if (!h) return `${m} 分钟`;
-  return m ? `${h} 小时 ${m} 分` : `${h} 小时`;
-}

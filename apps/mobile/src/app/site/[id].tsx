@@ -4,11 +4,12 @@ import { LogOut, MapPin, Navigation, Send } from 'lucide-react-native';
 import { useState } from 'react';
 import { Linking, StyleSheet, TextInput, View } from 'react-native';
 
+import { SiteMaterialsCard } from '@/components/materials';
 import { directionsUrl } from '@/components/my-day';
 import { Screen } from '@/components/screen';
 import { StageProgress } from '@/components/stage-progress';
 import { Button, Card, Empty, ProgressBar, RoundButton, StatusPicker, T } from '@/components/ui';
-import { outbox, useMyDay, useProgress, useSites } from '@/lib/data';
+import { outbox, useCatalogue, useMaterials, useMyDay, useProgress, useSites } from '@/lib/data';
 import { C } from '@/lib/theme';
 import { checkIn, checkOut, staysOf } from '@/lib/visits';
 
@@ -17,6 +18,9 @@ export default function SiteScreen() {
   const sites = useSites();
   const load = useProgress(id);
   const mine = useMyDay(nzDate());
+  const materials = useMaterials(id);
+  // Keeps the list on the phone, for recording without a signal.
+  useCatalogue();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const site = sites.sites?.find((x) => x.id === id);
@@ -44,7 +48,7 @@ export default function SiteScreen() {
       back
       title={site.displayName}
       subtitle={site.officialAddress ?? site.legalDescription ?? '地址未填写'}
-      loads={[load, sites, mine]}
+      loads={[load, sites, mine, materials]}
       action={url && <RoundButton icon={Navigation} label="导航" background="surface" onPress={() => void Linking.openURL(url)} />}>
       <Card style={here ? { backgroundColor: C.lime } : undefined}>
         <ProgressBar done={totals.done} total={totals.total} />
@@ -70,6 +74,10 @@ export default function SiteScreen() {
           </>
         )}
       </Card>
+
+      {materials.records && (
+        <SiteMaterialsCard siteId={id} records={materials.records} leaving={!here && !!last} />
+      )}
 
       {progress && <StageProgress key={site.id} site={site} progress={progress} />}
 

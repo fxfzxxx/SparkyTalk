@@ -27,6 +27,13 @@ export function addDays(date: LocalDate, days: number): LocalDate {
   return utc.toISOString().slice(0, 10);
 }
 
+/** The instant of a New Zealand wall-clock time ("07:30"), in summer or winter time. */
+export function nzTime(date: LocalDate, time: string): Date {
+  const options = ["+13:00", "+12:00"].map((offset) => new Date(`${date}T${time}:00${offset}`));
+  const local = (d: Date) => d.toLocaleTimeString("en-GB", { timeZone: NZ_TIME_ZONE, hour: "2-digit", minute: "2-digit" });
+  return options.find((d) => local(d) === time) ?? options[0]!;
+}
+
 /** Monday of the week containing `date`. */
 export function startOfWeek(date: LocalDate): LocalDate {
   const [y, m, d] = date.split("-").map(Number) as [number, number, number];

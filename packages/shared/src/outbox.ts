@@ -6,6 +6,7 @@
 import { ApiError, type ApiClient, type VisitRow } from "./api-client";
 import { nzDate, type LocalDate } from "./dates";
 import { errorText } from "./errors";
+import type { MaterialRecord, RecordMaterialsInput } from "./materials";
 import type { SetRoomProgressInput, SetSiteItemStatusInput, SetSiteLocationInput, Site, SiteProgress } from "./schemas/domain";
 import type { SiteVisitEventType } from "./enums";
 
@@ -14,6 +15,8 @@ export type OutboxRecord =
   | { kind: "progress"; siteId: string; updates: SetRoomProgressInput["updates"] }
   | { kind: "item"; siteId: string; itemId: string; input: SetSiteItemStatusInput }
   | { kind: "note"; siteId: string; note: string }
+  | { kind: "materials"; siteId: string; move: RecordMaterialsInput["move"]; lines: RecordMaterialsInput["lines"] }
+  | { kind: "materials-delete"; siteId: string; recordId: string }
   | { kind: "location"; siteId: string; input: SetSiteLocationInput };
 
 export interface OutboxEntry {
@@ -41,11 +44,15 @@ function send(api: ApiClient, { id, at, record: r }: OutboxEntry): Promise<unkno
     case "visit":
       return api.recordVisit({ id, siteId: r.siteId, type: r.type, at, location: r.location });
     case "progress":
-      return api.setRoomProgress(r.siteId, { updates: r.updates });
+      return api.setRoomProgress(r.siteId, { updates: r.updates, at });
     case "item":
-      return api.setSiteItemStatus(r.siteId, r.itemId, r.input);
+      return api.setSiteItemStatus(r.siteId, r.itemId, { ...r.input, at });
     case "note":
       return api.addSiteNote(r.siteId, r.note, id);
+    case "materials":
+      return api.recordMaterials(r.siteId, { id, move: r.move, at, lines: r.lines });
+    case "materials-delete":
+      return api.deleteMaterialRecord(r.siteId, r.recordId);
     case "location":
       return api.setSiteLocation(r.siteId, r.input);
   }
@@ -128,6 +135,19 @@ export function withPendingProgress(siteId: string, data: SiteProgress, entries:
     }
   }
   return { rooms, notes };
+}
+
+/** Newest first, like the server's list. */
+export function withPendingMaterials(siteId: string, records: MaterialRecord[], entries: OutboxEntry[]): MaterialRecord[] {
+  let next = records;
+  for (const { id, at, userId, userName, record: r } of entries) {
+    if (r.siteId !== siteId) continue;
+    if (r.kind === "materials-delete") next = next.filter((m) => m.id !== r.recordId);
+    else if (r.kind === "materials" && !next.some((m) => m.id === id)) {
+      next = [{ id, siteId, employeeId: userId, employeeName: userName, move: r.move, at, lines: r.lines }, ...next];
+    }
+  }
+  return next;
 }
 
 export function withPendingSites<T extends Site>(sites: T[], entries: OutboxEntry[]): T[] {

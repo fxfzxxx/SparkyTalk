@@ -2,14 +2,21 @@
 import {
   ApiError,
   DEFAULT_SITE_ITEMS,
-  NZ_TIME_ZONE,
+  DEFAULT_MATERIALS,
   STAGE_LABELS,
   addDays,
+  buildWorkReport,
+  materialStock,
   nzDate,
+  nzTime,
   siteProgressTotals,
   startOfWeek,
+  uncounted,
   type ApiClient,
   type EmployeeRow,
+  type Material,
+  type MaterialMove,
+  type MaterialRecord,
   type Me,
   type PlanRow,
   type ProgressStatus,
@@ -18,6 +25,7 @@ import {
   type SiteProgress,
   type Stage,
   type VisitRow,
+  type WorkEvent,
 } from "@sparkytalk/shared";
 
 let n = 0;
@@ -88,9 +96,37 @@ const progressOf = (key: string) => {
   progress.set(key, p);
   return p;
 };
+/** The nth working day before today. */
+function workday(back: number) {
+  let day = today;
+  for (let left = back; left > 0; ) {
+    day = addDays(day, -1);
+    if (addDays(startOfWeek(day), 5) > day) left--;
+  }
+  return day;
+}
+const past = (back: number, time: string) => {
+  const at = nzTime(workday(back), time).getTime();
+  return new Date(Math.min(at, Date.now())).toISOString();
+};
+
+const work: WorkEvent[] = [];
+/** Logs a change of a room's stage or a work item, like the API does. */
+function logWork(employeeId: string, siteId: string, targetId: string, stage: Stage | null, status: ProgressStatus, at = new Date().toISOString()) {
+  const s = site(siteId);
+  const level = s.levels.find((l) => l.rooms.some((r) => r.id === targetId));
+  const name = (level?.rooms ?? s.items).find((x) => x.id === targetId)!.name;
+  work.push({ employeeId, siteId, at, targetId, level: level?.name ?? null, name, stage, status });
+}
+const REGULAR: Record<string, string> = { smith: "mike", wang: "zhang", cafe: "li" };
+/** How many working days ago the demo's work was done. */
+const AGO: Record<Stage, number> = { prewire: 5, rough_in: 1, fit_off: 0, testing: 0, certification: 0 };
+
 function mark(key: string, level: string, stage: Stage, status: ProgressStatus, only?: string[], remainingDays: number | null = null) {
   for (const r of site(key).levels.find((l) => l.name === level)!.rooms) {
-    if (!only || only.includes(r.name)) progressOf(key).rooms.push({ roomId: r.id, stage, status, remainingDays });
+    if (only && !only.includes(r.name)) continue;
+    progressOf(key).rooms.push({ roomId: r.id, stage, status, remainingDays });
+    logWork(REGULAR[key]!, key, r.id, stage, status, past(AGO[stage], "11:00"));
   }
 }
 mark("smith", "一楼", "prewire", "done");
@@ -104,8 +140,10 @@ mark("wang", "二楼", "prewire", "in_progress", undefined, 0.5);
 mark("cafe", "店面", "prewire", "done");
 mark("cafe", "店面", "rough_in", "done");
 mark("cafe", "店面", "fit_off", "in_progress", ["后厨"], 1);
-const setItem = (key: string, name: string, status: ProgressStatus, remainingDays: number | null = null) =>
-  Object.assign(site(key).items.find((i) => i.name === name)!, { status, remainingDays });
+const setItem = (key: string, name: string, status: ProgressStatus, remainingDays: number | null = null) => {
+  const item = Object.assign(site(key).items.find((i) => i.name === name)!, { status, remainingDays });
+  logWork(REGULAR[key]!, key, item.id, null, status, past(1, "14:00"));
+};
 setItem("smith", "主线缆", "done");
 setItem("smith", "配电箱", "in_progress", 0.5);
 setItem("wang", "主线缆", "in_progress", 1);
@@ -134,12 +172,21 @@ shift("zhang", "smith", today, null, "急活：厨房跳闸", "pm", "客户 2 �
 shift("mike", "smith", today, "rough_in", null, "day", "带长梯子");
 shift("li", "wang", today, "prewire", null);
 
-function nzToday(time: string) {
-  const options = ["+13:00", "+12:00"].map((o) => new Date(`${today}T${time}:00${o}`));
-  const local = (d: Date) => d.toLocaleTimeString("en-GB", { timeZone: NZ_TIME_ZONE, hour: "2-digit", minute: "2-digit" });
-  return (options.find((d) => local(d) === time) ?? options[0]!).toISOString();
-}
-const visits = (
+/** The past two weeks: everyone at their regular site, 李强 at the cafe in the mornings. */
+const pastVisits = Array.from({ length: 9 }, (_, i) => i + 1).flatMap((back) =>
+  (
+    [
+      ["zhang", "wang", "07:40", "15:35"],
+      ["mike", "smith", "07:55", back === 2 ? null : "16:05"], // forgot to check out once
+      ["li", "cafe", "08:05", "11:50"],
+      ["li", "wang", "12:30", "15:50"],
+    ] as const
+  ).flatMap(([employeeId, siteId, from, to]) => [
+    { employeeId, siteId, type: "enter" as VisitRow["type"], at: past(back, from) },
+    ...(to ? [{ employeeId, siteId, type: "exit" as VisitRow["type"], at: past(back, to) }] : []),
+  ]),
+);
+const todayVisits = (
   [
     ["zhang", "wang", "enter", "07:42"],
     ["mike", "smith", "manual_checkin", "07:55"],
@@ -148,8 +195,9 @@ const visits = (
     ["zhang", "smith", "enter", "12:38"],
   ] as [string, string, VisitRow["type"], string][]
 )
-  .map(([employeeId, siteId, type, time]) => ({ employeeId, siteId, type, at: nzToday(time) }))
+  .map(([employeeId, siteId, type, time]) => ({ employeeId, siteId, type, at: nzTime(today, time).toISOString() }))
   .filter((v) => Date.parse(v.at) <= Date.now());
+const visits = [...pastVisits, ...todayVisits];
 const visitsOn = (date: string, employeeId?: string): VisitRow[] =>
   visits
     .filter((v) => nzDate(new Date(v.at)) === date && (!employeeId || v.employeeId === employeeId))
@@ -166,6 +214,33 @@ const rows = (match: (e: Entry) => boolean): PlanRow[] =>
       return { ...e, employeeName: nameOf(e.employeeId), siteName: s.displayName, siteLocation: s.location, siteGeofence: s.geofence };
     })
     .sort((a, b) => a.date.localeCompare(b.date) || a.employeeName.localeCompare(b.employeeName) || ORDER[a.period] - ORDER[b.period]);
+
+const materials: Material[] = DEFAULT_MATERIALS.map((m) => ({ id: id(), ...m, active: true }));
+let materialRecords: MaterialRecord[] = [];
+function move(employeeId: string, siteId: string, kind: MaterialMove, at: string, lines: [string, number][], key = id()) {
+  const unitOf = (name: string) => materials.find((m) => m.name === name)!.unit;
+  materialRecords.push({
+    id: key,
+    siteId,
+    employeeId,
+    employeeName: "",
+    move: kind,
+    at,
+    lines: lines.map(([name, quantity]) => ({ name, unit: unitOf(name), quantity })),
+  });
+}
+move("mike", "smith", "brought", past(5, "07:58"), [["2.5 线", 200], ["底盒", 48]]);
+move("mike", "smith", "left_on_site", past(5, "16:00"), [["2.5 线", 200], ["底盒", 6]]);
+move("li", "smith", "brought", past(1, "07:50"), [["1.0 线", 100], ["1.5 线", 200]]);
+move("mike", "smith", "left_on_site", past(1, "16:00"), [["1.0 线", 45], ["1.5 线", 70], ["2.5 线", 60]]);
+move("li", "cafe", "brought", past(3, "08:05"), [["LED 灯", 18], ["开关", 6]]);
+move("li", "cafe", "taken_back", past(1, "11:45"), [["LED 灯", 4], ["开关", 0]]);
+move("zhang", "wang", "brought", past(0, "07:45"), [["1.5 线", 200], ["底盒", 30]]);
+const recordsOf = (siteId?: string) =>
+  materialRecords
+    .filter((r) => !siteId || r.siteId === siteId)
+    .map((r) => ({ ...r, employeeName: nameOf(r.employeeId) }))
+    .sort((a, b) => b.at.localeCompare(a.at));
 
 const noAi = async (): Promise<never> => {
   throw fail(503, "ai_unavailable");
@@ -204,6 +279,7 @@ const mock: ApiClient = {
       sites.map((s) => ({
         ...s,
         progress: siteProgressTotals(s, progressOf(s.id).rooms.filter((r) => r.status === "done")),
+        uncounted: uncounted(materialStock(recordsOf(s.id)).stock),
       })),
     ),
   createSite: async (input) => {
@@ -225,9 +301,11 @@ const mock: ApiClient = {
   },
   setSiteLocation: async (key, { location, source }) => Object.assign(site(key), { location, locationSource: source }),
   siteProgress: async (key) => structuredClone(progressOf(key)),
-  setRoomProgress: async (key, { updates }) => {
+  setRoomProgress: async (key, { updates, at }) => {
     const p = progressOf(key);
     for (const u of updates) {
+      const before = p.rooms.find((r) => r.roomId === u.roomId && r.stage === u.stage)?.status ?? "not_started";
+      if (before !== u.status) logWork(me.id, key, u.roomId, u.stage, u.status, at);
       p.rooms = p.rooms.filter((r) => r.roomId !== u.roomId || r.stage !== u.stage);
       p.rooms.push({ ...u, remainingDays: u.remainingDays ?? null });
     }
@@ -239,8 +317,11 @@ const mock: ApiClient = {
     site(key).items.push(item);
     return item;
   },
-  setSiteItemStatus: async (key, itemId, v) =>
-    Object.assign(site(key).items.find((i) => i.id === itemId)!, { status: v.status, remainingDays: v.remainingDays ?? null }),
+  setSiteItemStatus: async (key, itemId, v) => {
+    const item = site(key).items.find((i) => i.id === itemId)!;
+    if (item.status !== v.status) logWork(me.id, key, itemId, null, v.status, v.at);
+    return Object.assign(item, { status: v.status, remainingDays: v.remainingDays ?? null });
+  },
   deleteSiteItem: async (key, itemId) => {
     const s = site(key);
     s.items = s.items.filter((i) => i.id !== itemId);
@@ -272,6 +353,52 @@ const mock: ApiClient = {
   cancelSchedule: async (key) => Object.assign(entries.find((e) => e.id === key)!, { status: "cancelled" }),
   mySchedule: async (date = today) => ({ date, plan: rows((e) => e.date === date && e.employeeId === me.id), visits: visitsOn(date, me.id) }),
   recordVisit: async ({ siteId, type, at }) => visits.push({ employeeId: me.id, siteId, type, at }),
+  materials: async () => structuredClone(materials),
+  createMaterial: async ({ name, unit }) => {
+    if (materials.some((m) => m.name === name && m.unit === unit)) throw fail(409, "material_exists");
+    const row = { id: id(), name, unit, active: true };
+    materials.push(row);
+    return row;
+  },
+  updateMaterial: async (key, input) => {
+    const m = materials.find((x) => x.id === key)!;
+    if (materials.some((x) => x !== m && x.name === input.name && x.unit === m.unit)) throw fail(409, "material_exists");
+    for (const r of materialRecords) for (const l of r.lines) if (l.name === m.name && l.unit === m.unit) l.name = input.name ?? l.name;
+    return Object.assign(m, input);
+  },
+  siteMaterials: async (key) => structuredClone(recordsOf(site(key).id)),
+  recordMaterials: async (key, input) => {
+    for (const { name, unit } of input.lines) {
+      if (!materials.some((m) => m.name === name && m.unit === unit)) materials.push({ id: id(), name, unit, active: true });
+    }
+    materialRecords.push({
+      id: input.id ?? id(),
+      siteId: key,
+      employeeId: input.employeeId ?? me.id,
+      employeeName: "",
+      move: input.move,
+      at: input.at,
+      lines: input.lines.map(({ name, unit, quantity }) => ({ name, unit, quantity })),
+    });
+    return {};
+  },
+  deleteMaterialRecord: async (_, recordId) => {
+    materialRecords = materialRecords.filter((r) => r.id !== recordId);
+    return {};
+  },
+  workReport: async (from, to) =>
+    buildWorkReport({
+      from,
+      to,
+      people: staff.map(({ id, name }) => ({ id, name })),
+      sites: sites.map((s) => ({ id: s.id, name: s.displayName })),
+      visits: [...visits].sort((a, b) => a.at.localeCompare(b.at)),
+      work,
+      notes: [...progress].flatMap(([siteId, p]) =>
+        p.notes.map((x) => ({ siteId, note: x.note, at: x.createdAt, employeeId: staff.find((e) => e.name === x.createdByName)!.id })),
+      ),
+      materials: recordsOf(),
+    }),
   command: noAi,
   commandStream: noAi,
   uploadBlueprint: noAi,

@@ -21,5 +21,8 @@ export const router = {
   canGoBack: () => path.length > 1,
 };
 export const useRouter = () => router;
-export const useLocalSearchParams = () => ({ id: usePath().split('/')[2] ?? '' });
+export const useLocalSearchParams = () => {
+  const [route, query] = usePath().split('?');
+  return { id: route!.split('/')[2] ?? '', ...Object.fromEntries(new URLSearchParams(query)) };
+};
 export const useFocusEffect = (effect: () => void) => useEffect(effect, [effect]);

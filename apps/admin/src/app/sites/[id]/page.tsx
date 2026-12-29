@@ -19,6 +19,7 @@ import {
 import { Modal } from "@/components/Modal";
 import { ScheduleForm } from "@/components/ScheduleForm";
 import { SiteForm } from "@/components/SiteForm";
+import { SiteMaterials } from "@/components/SiteMaterials";
 import { SiteProgressView } from "@/components/SiteProgressView";
 import { StageRooms } from "@/components/StageRooms";
 import { Avatar, Badge, Empty, PageHead, ProgressBar, Tabs } from "@/components/ui";
@@ -42,7 +43,7 @@ export default function SitePage() {
   const [error, setError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<"edit" | "location" | "schedule" | PlanRow | null>(null);
 
-  const [tab, setTab] = useState<"progress" | "schedule" | "notes">("progress");
+  const [tab, setTab] = useState<"progress" | "materials" | "schedule" | "notes">("progress");
 
   const load = useCallback(() => {
     const today = nzDate();
@@ -152,6 +153,9 @@ export default function SitePage() {
               <button aria-pressed={tab === "progress"} onClick={() => setTab("progress")}>
                 施工进度
               </button>
+              <button aria-pressed={tab === "materials"} onClick={() => setTab("materials")}>
+                材料
+              </button>
               <button aria-pressed={tab === "schedule"} onClick={() => setTab("schedule")}>
                 安排 <span>{upcoming.length}</span>
               </button>
@@ -161,7 +165,9 @@ export default function SitePage() {
             </Tabs>
           </div>
           <div key={tab} className="tab-body">
-          {tab === "schedule" ? (
+          {tab === "materials" ? (
+            <SiteMaterials siteId={site.id} onChanged={notifyDataChanged} />
+          ) : tab === "schedule" ? (
             upcoming.length === 0 ? (
               <Empty title="未来 4 周还没有安排" />
             ) : (

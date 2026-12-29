@@ -7,6 +7,7 @@
  */
 import { db } from "./client";
 import { companies, employees } from "./schema";
+import { addDefaultMaterials } from "../lib/materials";
 import { createSite } from "../lib/sites";
 import { hashPassword } from "../lib/password";
 
@@ -19,6 +20,7 @@ if (existing) {
 const [company] = await db.insert(companies).values({ name: "Demo Electrical Ltd" }).returning();
 if (!company) throw new Error("seed failed");
 
+await addDefaultMaterials(db, company.id);
 const staff = await db
   .insert(employees)
   .values([

@@ -13,6 +13,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -40,6 +41,7 @@ export const visitTypeEnum = pgEnum("visit_type", [
   "manual_checkin",
   "manual_checkout",
 ]);
+export const materialMoveEnum = pgEnum("material_move", ["brought", "left_on_site", "taken_back"]);
 export const proposalKindEnum = pgEnum("proposal_kind", ["command", "blueprint"]);
 export const proposalStatusEnum = pgEnum("proposal_status", [
   "pending",
@@ -258,6 +260,81 @@ export const siteNotes = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("site_notes_site_idx").on(t.siteId, t.createdAt)],
+);
+
+/**
+ * Every change of progress, for "who did what": room_progress and site_items only know the
+ * latest. Names are copied because rooms and items can be deleted later.
+ */
+export const workLog = pgTable(
+  "work_log",
+  {
+    id: id(),
+    companyId: companyId(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id),
+    /** The room or work item. */
+    targetId: uuid("target_id").notNull(),
+    level: text("level"),
+    name: text("name").notNull(),
+    /** null for work items. */
+    stage: stageEnum("stage"),
+    status: progressStatusEnum("status").notNull(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("work_log_company_at_idx").on(t.companyId, t.at)],
+);
+
+/** What the company uses; new companies start with DEFAULT_MATERIALS. */
+export const materials = pgTable(
+  "materials",
+  {
+    id: id(),
+    companyId: companyId(),
+    name: text("name").notNull(),
+    unit: text("unit").notNull(),
+    sortOrder: integer("sort_order").notNull(),
+    active: boolean("active").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [unique("materials_company_name_unit").on(t.companyId, t.name, t.unit)],
+);
+
+/** Materials brought to a site, or counted there at the end (packages/shared/src/materials.ts). */
+export const materialRecords = pgTable(
+  "material_records",
+  {
+    id: id(),
+    companyId: companyId(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id),
+    move: materialMoveEnum("move").notNull(),
+    at: timestamp("at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("material_records_company_site_idx").on(t.companyId, t.siteId, t.at)],
+);
+
+export const materialLines = pgTable(
+  "material_lines",
+  {
+    recordId: uuid("record_id")
+      .notNull()
+      .references(() => materialRecords.id, { onDelete: "cascade" }),
+    materialId: uuid("material_id")
+      .notNull()
+      .references(() => materials.id),
+    quantity: doublePrecision("quantity").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.recordId, t.materialId] })],
 );
 
 /**

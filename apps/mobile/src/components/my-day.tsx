@@ -3,6 +3,7 @@ import {
   STAGE_LABELS,
   addDays,
   clock,
+  duration,
   nzDate,
   nzMinutes,
   type PlanRow,
@@ -13,11 +14,12 @@ import { ChevronRight, ListChecks, LogOut, MapPin, Navigation } from 'lucide-rea
 import { useEffect, useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 
+import { LeftoverReminder } from '@/components/materials';
 import { Badge, Button, Card, Empty, RoundButton, SiteDot, T } from '@/components/ui';
 import { useMyDay } from '@/lib/data';
 import { syncGeofences } from '@/lib/geofence';
 import { C } from '@/lib/theme';
-import { checkIn, checkOut, duration, staysOf } from '@/lib/visits';
+import { checkIn, checkOut, staysOf } from '@/lib/visits';
 
 /** Opens the maps app with directions; nothing to open for a site without address or position. */
 export function directionsUrl(site: Pick<SiteRow, 'location' | 'officialAddress'>) {
@@ -67,17 +69,22 @@ export function WhereAmI({ visits, sites }: { visits: Parameters<typeof staysOf>
     );
   }
   const site = sites?.find((x) => x.id === last.siteId);
-  if (site && site.progress.done === site.progress.total) return null;
+  const finished = site && site.progress.done === site.progress.total;
   return (
-    <Card>
-      <View>
-        <T kind="heading">{last.siteName} 做到哪了？</T>
-        <T kind="small" color="muted">
-          {clock(last.start)} 到 {clock(last.end!)}，待了 {duration(last.end! - last.start)}
-        </T>
-      </View>
-      <Button title="更新进度" icon={ListChecks} variant="lime" onPress={open} />
-    </Card>
+    <>
+      <LeftoverReminder key={last.siteId} siteId={last.siteId} siteName={last.siteName} />
+      {!finished && (
+        <Card>
+          <View>
+            <T kind="heading">{last.siteName} 做到哪了？</T>
+            <T kind="small" color="muted">
+              {clock(last.start)} 到 {clock(last.end!)}，待了 {duration(last.end! - last.start)}
+            </T>
+          </View>
+          <Button title="更新进度" icon={ListChecks} variant="lime" onPress={open} />
+        </Card>
+      )}
+    </>
   );
 }
 

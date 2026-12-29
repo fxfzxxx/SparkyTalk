@@ -5,7 +5,7 @@ import { clock, nzMinutes, toStays } from "./timeline";
 
 export interface AttentionItem {
   id: string;
-  kind: "off-plan" | "missing" | "clash" | "no-location" | "idle";
+  kind: "off-plan" | "missing" | "clash" | "leftovers" | "no-location" | "idle";
   title: string;
   detail: string;
   reason: string;
@@ -19,6 +19,7 @@ export const ATTENTION_LABEL: Record<AttentionItem["kind"], string> = {
   "off-plan": "去了计划外工地",
   missing: "没有到场",
   clash: "时间重叠",
+  leftovers: "剩余材料没记",
   "no-location": "工地未定位",
   idle: "没有安排",
 };
@@ -76,6 +77,7 @@ export function attentionItems(input: {
       add({ kind: "idle", detail: "工人", reason: `${shortDate(date)}还没有排工`, level: "low" });
     }
   }
+  if (date === today) items.push(...leftoverItems(sites, visits, today));
   for (const s of sites) {
     const count = new Set(plan.filter((e) => e.siteId === s.id).map((e) => e.employeeId)).size;
     if (s.location || s.archived || !count) continue;
@@ -91,4 +93,29 @@ export function attentionItems(input: {
     });
   }
   return items.sort((a, b) => LEVELS[a.level] - LEVELS[b.level]);
+}
+
+/** Materials that were brought to a site everyone has left since, without a count of what remains. */
+function leftoverItems(sites: SiteRow[], visits: VisitRow[], today: LocalDate): AttentionItem[] {
+  const people = [...new Set(visits.map((v) => v.employeeId))];
+  const stays = people.flatMap((id) => toStays(visits.filter((v) => v.employeeId === id)));
+  return sites.flatMap((s) => {
+    if (!s.uncounted || s.archived) return [];
+    const since = new Date(s.uncounted.since);
+    const here = stays.filter((x) => x.siteId === s.id);
+    if (here.some((x) => x.end === null)) return [];
+    if (nzDate(since) === today && !here.some((x) => x.end! >= nzMinutes(since))) return [];
+    return [
+      {
+        id: `leftovers-${s.id}`,
+        kind: "leftovers" as const,
+        title: s.displayName,
+        detail: `${s.uncounted.count} 种材料`,
+        reason: `${shortDate(nzDate(since))}带去的材料还没记剩多少`,
+        level: "medium" as const,
+        siteId: s.id,
+        employeeId: null,
+      },
+    ];
+  });
 }

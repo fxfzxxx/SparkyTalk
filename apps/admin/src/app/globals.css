@@ -403,6 +403,36 @@ select.st.done { background: var(--lime); }
 .notes li:last-child { border-bottom: 0; }
 .notes .muted { font-size: 13px; }
 
+.actions.start { justify-content: flex-start; }
+.list.numbers :is(th, td):not(:first-child, .clip) { font-variant-numeric: tabular-nums; }
+.records li { display: flex; gap: 12px; align-items: center; }
+.records li > div { flex: 1; min-width: 0; }
+
+/* Summary */
+.report-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px; }
+.report-top .toolbar { padding: 0 0 4px; }
+.period { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.period input { min-width: 0; }
+.warn-note { padding: 10px 16px; font-size: 13.5px; color: var(--cream-text); background: var(--cream); border-radius: 18px; }
+.faces { display: inline-flex; padding-left: 8px; }
+.faces .avatar { margin-left: -8px; border: 2px solid var(--surface); }
+.detail { display: grid; flex: none; gap: 22px; padding: 0 24px 24px; }
+.detail section { display: grid; gap: 10px; }
+.detail h3 { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.detail .badge { margin-right: 6px; }
+.detail-row { display: flex; gap: 12px; align-items: center; }
+.detail-row > :last-child { margin-left: auto; white-space: nowrap; }
+.detail-day { display: grid; gap: 6px; padding: 14px 16px; background: var(--sunken); border-radius: 20px; }
+.button-link { justify-self: start; display: inline-flex; align-items: center; height: 44px; padding: 0 20px; font-weight: 500; background: var(--track); border-radius: 22px; }
+.amounts { display: grid; margin: 0; padding: 0; list-style: none; }
+.amounts li { display: grid; grid-template-columns: minmax(0, 1fr) 108px 28px; gap: 10px; align-items: center; min-height: 56px; border-bottom: 1px solid var(--line); }
+.amounts li:last-child { border-bottom: 0; }
+.form .amounts label { display: block; font-size: 14px; }
+.amounts li > input { text-align: right; }
+.amounts.editable li { grid-template-columns: minmax(0, 1fr) 28px auto; }
+.amounts.editable li > input { text-align: left; }
+select.unit { width: 84px; flex: none; }
+
 /* Form side panel and confirm box */
 dialog { color: var(--ink); background: var(--surface); border: 0; box-shadow: var(--shadow); }
 dialog::backdrop { background: rgba(18, 17, 23, 0.4); }
@@ -582,13 +612,14 @@ dialog::backdrop { animation: fade 0.25s backwards; }
   .search kbd { display: none; }
   .search input { padding-right: 12px; }
   .card { border-radius: 24px; }
-  .stats { grid-template-columns: 1fr 1fr; }
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pipeline ol { gap: 4px; }
   .pipeline li { flex-basis: 40px; font-size: 12px; }
   .pipeline header span { display: none; }
   .pipeline header a { margin-left: auto; }
   .path { grid-template-columns: repeat(5, minmax(84px, 1fr)); overflow-x: auto; }
-  .filter { width: 100%; }
+  .filter, .period { width: 100%; }
+  .period input { flex: 1; padding: 8px 12px; }
   .board-row { grid-template-columns: 158px minmax(0, 1fr); }
   input, textarea, select, .form label :is(input, select, textarea), .login label input { font-size: 16px; }
 }

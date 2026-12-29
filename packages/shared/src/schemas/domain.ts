@@ -113,6 +113,8 @@ export type RoomsByStage = Record<Stage | "finished", number>;
 /** Site as listed by the API. `done`/`total` count room × stage cells plus work items. */
 export interface SiteRow extends Site {
   progress: { done: number; total: number; rooms: RoomsByStage };
+  /** Materials brought here whose leftovers nobody has recorded yet, and when the last came. */
+  uncounted: { count: number; since: string } | null;
 }
 
 /** Overall progress of a site from its finished room × stage cells. */
@@ -171,6 +173,9 @@ export const UpdateSiteInput = z.object({
 });
 export type UpdateSiteInput = z.infer<typeof UpdateSiteInput>;
 
+/** When it happened, for records a phone sends later. Defaults to now. */
+const RecordedAt = z.string().datetime().optional();
+
 const RemainingDays = z.number().min(0).max(365).nullable().default(null);
 
 /** Set one or more matrix cells by hand. */
@@ -179,10 +184,11 @@ export const SetRoomProgressInput = z.object({
     .array(z.object({ roomId: Id, stage: Stage, status: ProgressStatus, remainingDays: RemainingDays }))
     .min(1)
     .max(1000),
+  at: RecordedAt,
 });
 export type SetRoomProgressInput = z.input<typeof SetRoomProgressInput>;
 
-export const SetSiteItemStatusInput = z.object({ status: ProgressStatus, remainingDays: RemainingDays });
+export const SetSiteItemStatusInput = z.object({ status: ProgressStatus, remainingDays: RemainingDays, at: RecordedAt });
 export type SetSiteItemStatusInput = z.input<typeof SetSiteItemStatusInput>;
 
 /** Chosen by the phone, so sending the same record again after a lost answer adds nothing. */

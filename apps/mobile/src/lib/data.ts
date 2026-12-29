@@ -8,10 +8,13 @@ import {
   errorText,
   nzDate,
   addDays,
+  withPendingMaterials,
   withPendingProgress,
   withPendingSites,
   withPendingVisits,
   type LocalDate,
+  type Material,
+  type MaterialRecord,
   type OutboxEntry,
   type PlanRow,
   type SiteProgress,
@@ -26,7 +29,7 @@ import { readLocal, writeLocal } from '@/lib/local';
 import { getSession } from '@/lib/session';
 
 type Day = { date: LocalDate; plan: PlanRow[]; visits: VisitRow[] };
-/** Data by key, for one person: "sites", "staff", "progress:<site>", "me:<date>", "board:<date>". */
+/** Data by key, for one person: "sites", "staff", "progress:<site>", "catalogue", "materials:<site>", "me:<date>", "board:<date>". */
 type Cache = { userId: string | null; values: Record<string, unknown> };
 
 const EMPTY: Cache = { userId: null, values: {} };
@@ -79,6 +82,7 @@ function keep(entry: OutboxEntry) {
   };
   apply<SiteRow[]>('sites', (v) => withPendingSites(v, [entry]));
   apply<SiteProgress>(`progress:${siteId}`, (v) => withPendingProgress(siteId, v, [entry]));
+  apply<MaterialRecord[]>(`materials:${siteId}`, (v) => withPendingMaterials(siteId, v, [entry]));
   for (const key of [`me:${date}`, `board:${date}`]) {
     apply<Day>(key, (v) => ({ ...v, visits: withPendingVisits(date, v.visits, [entry]) }));
   }
@@ -167,6 +171,20 @@ export function useProgress(siteId: string) {
   const { data, ...rest } = useData(`progress:${siteId}`, () => api.siteProgress(siteId));
   const progress = useMemo(() => data && withPendingProgress(siteId, data, waiting), [siteId, data, waiting]);
   return { progress, ...rest };
+}
+
+/** What came to a site and what was left there, newest first. */
+export function useMaterials(siteId: string) {
+  const { waiting } = useOutbox();
+  const { data, ...rest } = useData<MaterialRecord[]>(`materials:${siteId}`, () => api.siteMaterials(siteId));
+  const records = useMemo(() => data && withPendingMaterials(siteId, data, waiting), [siteId, data, waiting]);
+  return { records, ...rest };
+}
+
+/** The company's list to pick from. */
+export function useCatalogue() {
+  const { data, ...rest } = useData<Material[]>('catalogue', api.materials);
+  return { materials: data, ...rest };
 }
 
 function useDay(key: 'me' | 'board', date: LocalDate) {

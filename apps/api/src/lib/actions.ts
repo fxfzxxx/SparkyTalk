@@ -3,13 +3,13 @@ import { and, desc, eq, inArray, max } from "drizzle-orm";
 import type { Tx } from "../db/client";
 import {
   jobs,
-  roomProgress,
   scheduleChanges,
   scheduleEntries,
   siteItems,
   siteNotes,
 } from "../db/schema";
 import { isManager, type AuthUser } from "./auth";
+import { setItemStatus, setRoomProgress } from "./progress";
 import { splitPlan } from "./schedule";
 
 /** Ids that exist in the caller's company, used to reject unresolved or foreign references. */
@@ -203,58 +203,32 @@ export async function applyActions(tx: Tx, user: AuthUser, actions: ProposedActi
       }
 
       case "report_progress":
-        for (const u of action.updates) {
-          await tx
-            .insert(roomProgress)
-            .values({
-              roomId: u.roomId!,
-              stage: u.stage,
-              status: u.status,
-              remainingDays: u.remainingDays,
-              updatedBy: user.id,
-            })
-            .onConflictDoUpdate({
-              target: [roomProgress.roomId, roomProgress.stage],
-              set: {
-                status: u.status,
-                remainingDays: u.remainingDays,
-                updatedBy: user.id,
-                updatedAt: new Date(),
-              },
-            });
-        }
+        await setRoomProgress(
+          tx,
+          user,
+          action.site.id!,
+          action.updates.map((u) => ({ ...u, roomId: u.roomId! })),
+        );
         for (const item of action.items) {
-          const progress = {
-            status: item.status,
-            remainingDays: item.remainingDays,
-            updatedBy: user.id,
-            updatedAt: new Date(),
-          };
           // A "new" item whose name already exists on the site updates that one instead.
-          const [existing] = item.itemId
+          let [target] = item.itemId
             ? [{ id: item.itemId }]
             : await tx
                 .select({ id: siteItems.id })
                 .from(siteItems)
                 .where(and(eq(siteItems.siteId, action.site.id!), eq(siteItems.name, item.name.trim())))
                 .limit(1);
-          if (existing) {
-            await tx
-              .update(siteItems)
-              .set(progress)
-              .where(and(eq(siteItems.id, existing.id), eq(siteItems.siteId, action.site.id!)));
-          } else {
+          if (!target) {
             const [last] = await tx
               .select({ n: max(siteItems.sortOrder) })
               .from(siteItems)
               .where(eq(siteItems.siteId, action.site.id!));
-            await tx.insert(siteItems).values({
-              siteId: action.site.id!,
-              name: item.name.trim(),
-              sortOrder: (last?.n ?? -1) + 1,
-              ...progress,
-            });
+            [target] = await tx
+              .insert(siteItems)
+              .values({ siteId: action.site.id!, name: item.name.trim(), sortOrder: (last?.n ?? -1) + 1 })
+              .returning({ id: siteItems.id });
           }
+          await setItemStatus(tx, user, action.site.id!, target!.id, item);
         }
         if (action.note?.trim()) {
           await tx.insert(siteNotes).values({

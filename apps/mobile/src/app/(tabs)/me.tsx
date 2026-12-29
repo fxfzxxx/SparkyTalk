@@ -13,6 +13,8 @@ const KIND: Record<OutboxEntry['record']['kind'], string> = {
   progress: '房间进度',
   item: '工作项',
   note: '备注',
+  materials: '材料',
+  'materials-delete': '删除材料记录',
   location: '工地位置',
 };
 

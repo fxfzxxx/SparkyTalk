@@ -332,3 +332,92 @@ describe("sites", () => {
     await call(boss, "PATCH", `/v1/sites/${siteA}`, { archived: false });
   });
 });
+
+describe("materials and work report", () => {
+  const when = (day: string, time: string) => new Date(`${day}T${time}:00+13:00`).toISOString(); // NZDT
+  const line = (name: string, quantity: number, unit = "米", materialId: string | null = null) => ({ materialId, name, unit, quantity });
+  const record = (who: Person, site: string, body: object) => call(who, "POST", `/v1/sites/${site}/materials`, body);
+
+  it("manages the company's list, by managers only", async () => {
+    const added = await call(boss, "POST", "/v1/materials", { name: "1.5 线", unit: "米" });
+    expect(added.status).toBe(201);
+    expect((await call(office, "POST", "/v1/materials", { name: "1.5 线", unit: "米" })).status).toBe(409);
+    expect((await call(worker, "POST", "/v1/materials", { name: "x", unit: "个" })).status).toBe(403);
+    expect((await call(otherBoss, "PATCH", `/v1/materials/${added.body.id}`, { name: "x" })).status).toBe(404);
+    expect((await call(otherBoss, "GET", "/v1/materials")).body).toEqual([]);
+    expect((await call(worker, "GET", "/v1/materials")).body.map((m: any) => m.name)).toEqual(["1.5 线"]);
+  });
+
+  it("records what came and what is left, once per id", async () => {
+    const id = crypto.randomUUID();
+    const [{ id: cable }] = (await call(worker, "GET", "/v1/materials")).body;
+    // Named with an old name but the right id, plus one that isn't on the list yet.
+    const brought = { id, move: "brought", at: when("2026-10-05", "07:30"), lines: [line("1.5", 100, "米", cable), line("暖风机", 2, "个")] };
+    expect((await record(worker, siteA, brought)).status).toBe(201);
+    expect((await record(worker, siteA, brought)).status).toBe(201);
+    expect((await call(boss, "GET", "/v1/sites")).body.find((s: any) => s.id === siteA).uncounted.count).toBe(2);
+    await record(boss, siteA, {
+      move: "left_on_site",
+      employeeId: worker.id,
+      at: when("2026-10-05", "16:00"),
+      lines: [line("1.5 线", 35), line("暖风机", 0, "个")],
+    });
+    const list = (await call(worker, "GET", `/v1/sites/${siteA}/materials`)).body;
+    expect(list.map((r: any) => [r.employeeId, r.move, r.lines.length])).toEqual([
+      [worker.id, "left_on_site", 2],
+      [worker.id, "brought", 2],
+    ]);
+    expect((await call(boss, "GET", "/v1/sites")).body.find((s: any) => s.id === siteA).uncounted).toBeNull();
+    expect((await call(worker, "GET", "/v1/materials")).body).toHaveLength(2);
+  });
+
+  it("keeps companies and people apart", async () => {
+    const body = { move: "brought", at: when("2026-10-05", "08:00"), lines: [line("1.5 线", 1)] };
+    expect((await record(otherBoss, siteA, body)).status).toBe(404);
+    expect((await call(otherBoss, "GET", `/v1/sites/${siteA}/materials`)).status).toBe(404);
+    expect((await record(worker, siteA, { ...body, employeeId: boss.id })).status).toBe(403);
+    expect((await record(boss, siteA, { ...body, employeeId: otherBoss.id })).status).toBe(422);
+    // A material id of another company is not used; the name goes on the own list.
+    const [mine] = (await call(boss, "GET", "/v1/materials")).body;
+    await record(otherBoss, otherSite, { ...body, lines: [line("偷来的", 1, "个", mine.id)] });
+    expect((await call(otherBoss, "GET", "/v1/materials")).body.map((m: any) => m.name)).toEqual(["偷来的"]);
+
+    const id = crypto.randomUUID();
+    await record(boss, siteB, { ...body, id });
+    const path = `/v1/sites/${siteB}/materials/${id}`;
+    expect((await call(worker, "DELETE", path)).status).toBe(403);
+    await call(otherBoss, "DELETE", path);
+    expect((await call(boss, "GET", `/v1/sites/${siteB}/materials`)).body).toHaveLength(1);
+    expect((await call(boss, "DELETE", path)).status).toBe(200);
+    expect((await call(boss, "DELETE", path)).status).toBe(200);
+    expect((await call(boss, "GET", `/v1/sites/${siteB}/materials`)).body).toHaveLength(0);
+  });
+
+  it("reports hours, finished work and materials for a period", async () => {
+    const day = "2026-10-05";
+    const range = `/v1/reports/work?from=${day}&to=${day}`;
+    const site = (await call(boss, "GET", "/v1/sites")).body.find((s: any) => s.id === siteA);
+    const master = site.levels[1].rooms[0];
+    await call(worker, "POST", "/v1/visits", { siteId: siteA, type: "manual_checkin", at: when(day, "08:00") });
+    await call(worker, "POST", "/v1/visits", { siteId: siteA, type: "manual_checkout", at: when(day, "12:15") });
+    const progress = (who: Person, status: string, at: string) =>
+      call(who, "PUT", `/v1/sites/${siteA}/progress`, { updates: [{ roomId: master.id, stage: "testing", status }], at });
+    await progress(worker, "done", when(day, "11:00"));
+    await progress(boss, "done", when(day, "18:00")); // no change: still the worker's
+    await call(worker, "PATCH", `/v1/sites/${siteA}/items/${site.items[0].id}`, { status: "done", at: when(day, "11:30") });
+
+    const { status, body } = await call(boss, "GET", range);
+    expect(status).toBe(200);
+    expect(body.stays.filter((s: any) => s.employeeId === worker.id).at(-1)).toMatchObject({ siteId: siteA, minutes: 255 });
+    expect(body.work).toEqual([
+      { employeeId: worker.id, siteId: siteA, date: day, level: "First", name: "Master", stage: "testing", status: "done" },
+      { employeeId: worker.id, siteId: siteA, date: day, level: null, name: site.items[0].name, stage: null, status: "done" },
+    ]);
+    expect(body.uses.map((u: any) => [u.name, u.quantity])).toEqual([["1.5 线", 65], ["暖风机", 2]]);
+
+    expect((await call(worker, "GET", range)).status).toBe(403);
+    const other = (await call(otherBoss, "GET", range)).body;
+    expect([other.stays, other.work, other.uses, other.sites.length]).toEqual([[], [], [], 1]);
+    expect((await call(boss, "GET", "/v1/reports/work?from=2026-10-05&to=2026-10-01")).status).toBe(400);
+  });
+});
