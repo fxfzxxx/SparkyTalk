@@ -27,6 +27,8 @@ import {
   siteNotes,
   siteVisits,
   sites,
+  materials,
+  stockChanges,
 } from "./schema";
 
 const host = new URL(process.env.DATABASE_URL!).hostname;
@@ -196,6 +198,17 @@ await db.transaction(async (tx) => {
     const at = nzTime(today, time);
     return saveMaterialRecord(tx, companyId, siteId, employeeId, { move: "brought", at: at.toISOString(), lines }, at);
   };
+  const list = await tx.select().from(materials).where(eq(materials.companyId, companyId));
+  const counted: Record<string, [number, number]> = {
+    "1.0 线": [300, 100], "1.5 线": [600, 200], "2.5 线": [150, 100], "LED 灯": [45, 20], 开关: [32, 10], 插座: [50, 20], 底盒: [80, 30],
+  };
+  for (const m of list) {
+    const stock = counted[m.name];
+    if (!stock) continue;
+    const [quantity, minQuantity] = stock;
+    await tx.insert(stockChanges).values({ companyId, materialId: m.id, employeeId: boss!.id, kind: "count", quantity, at: nzTime(today, "07:00") });
+    await tx.update(materials).set({ minQuantity }).where(eq(materials.id, m.id));
+  }
   await bring(zhang, wang, "07:45", [line("1.5 线", "米", 200), line("底盒", "个", 30)]);
   await bring(mike, smith, "07:58", [line("2.5 线", "米", 100), line("插座", "个", 20)]);
 

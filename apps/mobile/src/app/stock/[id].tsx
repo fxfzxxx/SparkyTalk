@@ -28,6 +28,7 @@ export default function MaterialScreen() {
   const [name, setName] = useState('');
   const [unit, setUnit] = useState(MATERIAL_UNITS[0]!);
   const [move, setMove] = useState<'left_on_site' | 'taken_back'>('left_on_site');
+  const [source, setSource] = useState<'stock' | 'bought'>('stock');
   const close = () => (router.canGoBack() ? router.back() : router.replace(`/site/${id}`));
 
   const listed: Row[] = left
@@ -61,6 +62,7 @@ export default function MaterialScreen() {
       kind: 'materials',
       siteId: id,
       move: left ? move : 'brought',
+      fromStock: source === 'stock',
       lines: lines.map(({ more: _, ...line }) => line),
     });
     close();
@@ -81,6 +83,20 @@ export default function MaterialScreen() {
           />
         </View>
       }>
+      {!left && (
+        <Card>
+          <T kind="strong">这些材料从哪来的</T>
+          <Segmented
+            label="这些材料从哪来的"
+            value={source}
+            onChange={setSource}
+            options={[
+              { key: 'stock', label: '库存里拿的' },
+              { key: 'bought', label: '新买的' },
+            ]}
+          />
+        </Card>
+      )}
       {left && rows.length > 0 && (
         <T kind="small" color="muted" style={s.hint}>
           填现在还剩多少，不是用了多少。用完了点「用完了」，没清点的不用填。

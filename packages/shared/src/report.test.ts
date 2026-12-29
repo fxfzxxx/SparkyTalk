@@ -14,6 +14,7 @@ const rec = (move: MaterialMove, when: string, quantity: number, over: Partial<M
   employeeName: "z",
   move,
   at: when,
+  fromStock: true,
   lines: [{ name: "1.5 线", unit: "米", quantity }],
   ...over,
 });

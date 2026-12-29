@@ -1,7 +1,7 @@
 import {
-  MOVE_LABELS,
   clock,
   materialStock,
+  moveLabel,
   nzDate,
   nzMinutes,
   quantityText,
@@ -75,7 +75,7 @@ export function SiteMaterialsCard({ siteId, records, leaving }: { siteId: string
           <View key={r.id} style={[s.row, s.record]}>
             <View style={s.flex}>
               <T kind="small">
-                {MOVE_LABELS[r.move]}：{r.lines.map((l) => `${l.name} ${quantityText(l)}`).join('、')}
+                {moveLabel(r)}：{r.lines.map((l) => `${l.name} ${quantityText(l)}`).join('、')}
               </T>
               <T kind="small" color="muted">
                 {r.employeeName}，{shortDate(nzDate(at))} {clock(nzMinutes(at))}

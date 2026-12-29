@@ -3,20 +3,17 @@
 import { ClipboardCheck, PackagePlus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import {
-  MOVE_LABELS,
-  NZ_TIME_ZONE,
   errorText,
   materialStock,
+  moveLabel,
   quantityText,
   type MaterialRecord,
 } from "@sparkytalk/shared";
 import { api } from "@/lib/api";
 import { askConfirm } from "@/lib/confirm";
+import { dateTime } from "@/lib/format";
 import { MaterialForm } from "./MaterialForm";
 import { Avatar, Badge, Empty } from "./ui";
-
-const when = (at: string) =>
-  new Date(at).toLocaleString("zh-CN", { timeZone: NZ_TIME_ZONE, month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** What was brought to a site, what is left and what that means was used. */
 export function SiteMaterials({ siteId, onChanged }: { siteId: string; onChanged: () => void }) {
@@ -97,10 +94,10 @@ export function SiteMaterials({ siteId, onChanged }: { siteId: string; onChanged
                 <Avatar name={r.employeeName} />
                 <div>
                   <p>
-                    <b>{MOVE_LABELS[r.move]}</b>：{r.lines.map((l) => `${l.name} ${quantityText(l)}`).join("、")}
+                    <b>{moveLabel(r)}</b>：{r.lines.map((l) => `${l.name} ${quantityText(l)}`).join("、")}
                   </p>
                   <span className="muted">
-                    {r.employeeName}，{when(r.at)}
+                    {r.employeeName}，{dateTime(r.at)}
                   </span>
                 </div>
                 <button className="icon" aria-label={`删除 ${r.employeeName} 的材料记录`} onClick={() => void remove(r)}>

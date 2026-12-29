@@ -6,7 +6,7 @@ const toHash = (path: string) =>
 const toPath = (hash: string) => {
   const name = hash.slice(1);
   if (name.startsWith("site-")) return `/sites/${name.slice(5)}`;
-  return ["schedule", "sites", "employees", "reports"].includes(name) ? `/${name}` : "/";
+  return ["schedule", "sites", "employees", "inventory", "reports"].includes(name) ? `/${name}` : "/";
 };
 
 const subscribe = (fn: () => void) => {

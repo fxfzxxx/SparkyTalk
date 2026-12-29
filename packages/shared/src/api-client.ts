@@ -23,6 +23,7 @@ import type {
 } from "./schemas/domain";
 import type { BlueprintExtraction, CommandInterpretation, ProposedAction } from "./schemas/ai";
 import type { LocalDate } from "./dates";
+import type { InventoryDetail, InventoryItem, RecordStockInput } from "./inventory";
 import type { CreateMaterialInput, Material, MaterialRecord, RecordMaterialsInput, UpdateMaterialInput } from "./materials";
 import type { WorkReport } from "./report";
 import type { CommandStats, CommandStreamEvent } from "./progress";
@@ -221,6 +222,12 @@ export function createApiClient({
     /** Workers can only delete their own. */
     deleteMaterialRecord: (siteId: string, recordId: string) =>
       request(`/v1/sites/${siteId}/materials/${recordId}`, { method: "DELETE" }),
+    /** What is in store, including materials no longer in use. */
+    inventory: () => request<InventoryItem[]>("/v1/inventory"),
+    inventoryItem: (materialId: string) => request<InventoryDetail>(`/v1/inventory/${materialId}`),
+    recordStock: (input: RecordStockInput) => post("/v1/inventory", input),
+    /** Only deliveries and counts; what went to a site is deleted at the site. */
+    deleteStockChange: (id: string) => request(`/v1/inventory/changes/${id}`, { method: "DELETE" }),
     workReport: (from: LocalDate, to: LocalDate) => request<WorkReport>(`/v1/reports/work?from=${from}&to=${to}`),
     board: (date?: LocalDate) =>
       request<{ date: LocalDate; plan: PlanRow[]; visits: VisitRow[] }>(

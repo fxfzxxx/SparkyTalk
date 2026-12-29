@@ -1,6 +1,5 @@
 "use client";
 
-import { ListChecks } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import {
@@ -22,7 +21,6 @@ import {
   type ReportWork,
   type WorkReport,
 } from "@sparkytalk/shared";
-import { MaterialList } from "@/components/MaterialList";
 import { Modal } from "@/components/Modal";
 import { Avatar, Badge, Count, Empty, PageHead, Tabs, siteColor } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -58,7 +56,7 @@ export default function ReportsPage() {
   const [report, setReport] = useState<WorkReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<"sites" | "people" | "materials">("sites");
-  const [open, setOpen] = useState<{ kind: "site" | "person" | "material"; id: string } | "materials" | null>(null);
+  const [open, setOpen] = useState<{ kind: "site" | "person" | "material"; id: string } | null>(null);
   const [version, setVersion] = useState(0);
   useDataChanged(useReload(setVersion));
 
@@ -84,11 +82,7 @@ export default function ReportsPage() {
 
   return (
     <>
-      <PageHead title="总结">
-        <button className="secondary" onClick={() => setOpen("materials")}>
-          <ListChecks size={16} /> 材料清单
-        </button>
-      </PageHead>
+      <PageHead title="总结" />
       {error && <p className="error">{error}</p>}
       <section className="card report-top">
         <div className="toolbar">
@@ -169,8 +163,7 @@ export default function ReportsPage() {
         </section>
       )}
 
-      {open === "materials" && <MaterialList onClose={() => { setOpen(null); setVersion((v) => v + 1); }} />}
-      {report && open && open !== "materials" &&
+      {report && open &&
         (open.kind === "site" ? (
           <SiteDetail report={report} id={open.id} onClose={() => setOpen(null)} />
         ) : open.kind === "material" ? (

@@ -6,13 +6,21 @@ import { employees, materialLines, materialRecords, materials } from "../db/sche
 export const addDefaultMaterials = (tx: Db | Tx, companyId: string) =>
   tx.insert(materials).values(DEFAULT_MATERIALS.map((m, sortOrder) => ({ companyId, ...m, sortOrder })));
 
+export const materialFields = {
+  id: materials.id,
+  name: materials.name,
+  unit: materials.unit,
+  active: materials.active,
+  minQuantity: materials.minQuantity,
+};
+
 /** Adds to the end of the company's list; the caller handles a name that is already on it. */
 export async function addMaterial(tx: Db | Tx, companyId: string, name: string, unit: string) {
   const [last] = await tx.select({ n: max(materials.sortOrder) }).from(materials).where(eq(materials.companyId, companyId));
   const [row] = await tx
     .insert(materials)
     .values({ companyId, name, unit, sortOrder: (last?.n ?? -1) + 1 })
-    .returning({ id: materials.id, name: materials.name, unit: materials.unit, active: materials.active });
+    .returning(materialFields);
   return row!;
 }
 
@@ -20,7 +28,7 @@ export async function addMaterial(tx: Db | Tx, companyId: string, name: string, 
 export async function loadMaterialRecords(
   tx: Db | Tx,
   companyId: string,
-  { siteId, before }: { siteId?: string; before?: Date } = {},
+  { siteId, before, materialId }: { siteId?: string; before?: Date; materialId?: string } = {},
 ): Promise<MaterialRecord[]> {
   const rows = await tx
     .select({
@@ -30,6 +38,7 @@ export async function loadMaterialRecords(
       employeeName: employees.name,
       move: materialRecords.move,
       at: materialRecords.at,
+      fromStock: materialRecords.fromStock,
       name: materials.name,
       unit: materials.unit,
       quantity: materialLines.quantity,
@@ -42,6 +51,7 @@ export async function loadMaterialRecords(
       and(
         eq(materialRecords.companyId, companyId),
         siteId ? eq(materialRecords.siteId, siteId) : undefined,
+        materialId ? eq(materialLines.materialId, materialId) : undefined,
         before ? lt(materialRecords.at, before) : undefined,
       ),
     )
@@ -61,15 +71,23 @@ export async function saveMaterialRecord(
   companyId: string,
   siteId: string,
   employeeId: string,
-  { id, move, lines }: RecordMaterialsInput,
+  { id, move, fromStock, lines }: RecordMaterialsInput,
   at: Date,
 ) {
   const [record] = await tx
     .insert(materialRecords)
-    .values({ id, companyId, siteId, employeeId, move, at })
+    .values({ id, companyId, siteId, employeeId, move, fromStock, at })
     .onConflictDoNothing()
     .returning({ id: materialRecords.id });
   if (!record) return;
+  const quantities = await materialQuantities(tx, companyId, lines);
+  await tx
+    .insert(materialLines)
+    .values([...quantities].map(([materialId, quantity]) => ({ recordId: record.id, materialId, quantity })));
+}
+
+/** Quantity per material id. Materials that aren't on the company's list are added to it. */
+export async function materialQuantities(tx: Tx, companyId: string, lines: RecordMaterialsInput["lines"]) {
   // One at a time per company, so two phones can't add the same new material at once.
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${companyId}))`);
   const known = await tx.select().from(materials).where(eq(materials.companyId, companyId));
@@ -84,7 +102,5 @@ export async function saveMaterialRecord(
     }
     quantities.set(material.id, (quantities.get(material.id) ?? 0) + quantity);
   }
-  await tx
-    .insert(materialLines)
-    .values([...quantities].map(([materialId, quantity]) => ({ recordId: record.id, materialId, quantity })));
+  return quantities;
 }

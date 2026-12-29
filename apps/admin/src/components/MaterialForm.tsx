@@ -44,6 +44,7 @@ export function MaterialForm({
   const [who, setWho] = useState(me.id);
   const [date, setDate] = useState(today);
   const [takenBack, setTakenBack] = useState(false);
+  const [fromStock, setFromStock] = useState(true);
   const [extra, setExtra] = useState({ name: "", unit: MATERIAL_UNITS[0]! });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -82,7 +83,7 @@ export function MaterialForm({
     // An earlier day has no exact time: brought in the morning, counted at the end of the day.
     const at = date === today ? new Date() : nzTime(date, kind === "brought" ? "07:00" : "18:00");
     try {
-      await api.recordMaterials(siteId, { move, at: at.toISOString(), employeeId: who, lines });
+      await api.recordMaterials(siteId, { move, fromStock, at: at.toISOString(), employeeId: who, lines });
       onSaved();
     } catch (err) {
       setError(errorText(err));
@@ -115,6 +116,15 @@ export function MaterialForm({
             <input type="date" required max={today} value={date} onChange={(e) => setDate(e.target.value)} />
           </label>
         </div>
+        {kind === "brought" && (
+          <label>
+            从哪来的
+            <select value={fromStock ? "stock" : "bought"} onChange={(e) => setFromStock(e.target.value === "stock")}>
+              <option value="stock">库存里拿的，会从库存扣掉</option>
+              <option value="bought">新买的，直接送到工地，不动库存</option>
+            </select>
+          </label>
+        )}
         {kind === "left" && (
           <p className="muted">填现在还剩多少，用掉的会自动算出来。用完了填 0，没清点的留空。</p>
         )}
@@ -164,7 +174,7 @@ export function MaterialForm({
             剩下的材料
             <select value={takenBack ? "back" : "stay"} onChange={(e) => setTakenBack(e.target.value === "back")}>
               <option value="stay">留在工地，下次接着用</option>
-              <option value="back">带走了</option>
+              <option value="back">带走了，放回库存</option>
             </select>
           </label>
         )}

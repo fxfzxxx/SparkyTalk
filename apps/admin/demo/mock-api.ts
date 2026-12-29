@@ -11,6 +11,8 @@ import {
   nzTime,
   siteProgressTotals,
   startOfWeek,
+  stockHistory,
+  stockMove,
   uncounted,
   type ApiClient,
   type EmployeeRow,
@@ -25,6 +27,7 @@ import {
   type SiteProgress,
   type Stage,
   type VisitRow,
+  type StockEvent,
   type WorkEvent,
 } from "@sparkytalk/shared";
 
@@ -215,7 +218,7 @@ const rows = (match: (e: Entry) => boolean): PlanRow[] =>
     })
     .sort((a, b) => a.date.localeCompare(b.date) || a.employeeName.localeCompare(b.employeeName) || ORDER[a.period] - ORDER[b.period]);
 
-const materials: Material[] = DEFAULT_MATERIALS.map((m) => ({ id: id(), ...m, active: true }));
+const materials: Material[] = DEFAULT_MATERIALS.map((m) => ({ id: id(), ...m, active: true, minQuantity: null }));
 let materialRecords: MaterialRecord[] = [];
 function move(employeeId: string, siteId: string, kind: MaterialMove, at: string, lines: [string, number][], key = id()) {
   const unitOf = (name: string) => materials.find((m) => m.name === name)!.unit;
@@ -226,6 +229,7 @@ function move(employeeId: string, siteId: string, kind: MaterialMove, at: string
     employeeName: "",
     move: kind,
     at,
+    fromStock: true,
     lines: lines.map(([name, quantity]) => ({ name, unit: unitOf(name), quantity })),
   });
 }
@@ -238,6 +242,35 @@ move("zhang", "wang", "left_on_site", past(2, "15:30"), [["1.5 线", 15], ["开�
 move("li", "cafe", "brought", past(3, "08:05"), [["LED 灯", 18], ["开关", 6]]);
 move("li", "cafe", "taken_back", past(1, "11:45"), [["LED 灯", 4], ["开关", 0]]);
 move("zhang", "wang", "brought", past(0, "07:45"), [["1.5 线", 200], ["底盒", 30]]);
+const materialOf = (l: { name: string; unit: string }) =>
+  materials.find((m) => m.name.toLowerCase() === l.name.toLowerCase() && m.unit === l.unit);
+function needMaterial(l: { name: string; unit: string }) {
+  const known = materialOf(l);
+  if (known) return known;
+  const row: Material = { id: id(), name: l.name, unit: l.unit, active: true, minQuantity: null };
+  materials.push(row);
+  return row;
+}
+let stockChanges: { id: string; materialId: string; kind: "in" | "count"; quantity: number; at: string; by: string; note: string | null }[] = [];
+const stocked: [string, number, number | null][] = [
+  ["1.0 线", 300, 100], ["1.5 线", 500, 200], ["2.5 线", 300, 100], ["LED 灯", 40, 30], ["开关", 40, 10], ["插座", 24, 30], ["底盒", 120, 30], ["毛巾架", 3, null],
+];
+for (const [name, quantity, minQuantity] of stocked) {
+  const m = Object.assign(materials.find((x) => x.name === name)!, { minQuantity });
+  stockChanges.push({ id: id(), materialId: m.id, kind: "count", quantity, at: past(6, "17:00"), by: "sarah", note: null });
+}
+stockChanges.push({ id: id(), materialId: materials.find((m) => m.name === "1.5 线")!.id, kind: "in", quantity: 200, at: past(2, "10:20"), by: "sarah", note: "批发商" });
+const stockEvents = (m: Material): StockEvent[] => [
+  ...stockChanges
+    .filter((c) => c.materialId === m.id)
+    .map(({ by, materialId: _, ...c }) => ({ ...c, employeeName: nameOf(by), site: null })),
+  ...recordsOf().flatMap((r) => {
+    const kind = stockMove(r);
+    const line = r.lines.find((l) => materialOf(l) === m);
+    if (!kind || !line?.quantity) return [];
+    return [{ id: r.id, kind, at: r.at, quantity: line.quantity, employeeName: r.employeeName, site: { id: r.siteId, name: site(r.siteId).displayName }, note: null }];
+  }),
+];
 const recordsOf = (siteId?: string) =>
   materialRecords
     .filter((r) => !siteId || r.siteId === siteId)
@@ -358,21 +391,19 @@ const mock: ApiClient = {
   materials: async () => structuredClone(materials),
   createMaterial: async ({ name, unit }) => {
     if (materials.some((m) => m.name === name && m.unit === unit)) throw fail(409, "material_exists");
-    const row = { id: id(), name, unit, active: true };
+    const row = { id: id(), name, unit, active: true, minQuantity: null };
     materials.push(row);
     return row;
   },
   updateMaterial: async (key, input) => {
     const m = materials.find((x) => x.id === key)!;
-    if (materials.some((x) => x !== m && x.name === input.name && x.unit === m.unit)) throw fail(409, "material_exists");
+    if (input.name && materials.some((x) => x !== m && x.name === input.name && x.unit === m.unit)) throw fail(409, "material_exists");
     for (const r of materialRecords) for (const l of r.lines) if (l.name === m.name && l.unit === m.unit) l.name = input.name ?? l.name;
     return Object.assign(m, input);
   },
   siteMaterials: async (key) => structuredClone(recordsOf(site(key).id)),
   recordMaterials: async (key, input) => {
-    for (const { name, unit } of input.lines) {
-      if (!materials.some((m) => m.name === name && m.unit === unit)) materials.push({ id: id(), name, unit, active: true });
-    }
+    input.lines.forEach(needMaterial);
     materialRecords.push({
       id: input.id ?? id(),
       siteId: key,
@@ -380,12 +411,32 @@ const mock: ApiClient = {
       employeeName: "",
       move: input.move,
       at: input.at,
+      fromStock: input.fromStock ?? true,
       lines: input.lines.map(({ name, unit, quantity }) => ({ name, unit, quantity })),
     });
     return {};
   },
   deleteMaterialRecord: async (_, recordId) => {
     materialRecords = materialRecords.filter((r) => r.id !== recordId);
+    return {};
+  },
+  inventory: async () => structuredClone(materials.map((m) => ({ ...m, quantity: stockHistory(stockEvents(m)).quantity }))),
+  inventoryItem: async (key) => {
+    const m = materials.find((x) => x.id === key)!;
+    const records = recordsOf()
+      .map((r) => ({ ...r, lines: r.lines.filter((l) => materialOf(l) === m) }))
+      .filter((r) => r.lines.length);
+    return structuredClone({ ...m, ...stockHistory(stockEvents(m)), records });
+  },
+  recordStock: async ({ kind, note, lines }) => {
+    for (const l of lines) {
+      const m = Object.assign(needMaterial(l), { active: true });
+      stockChanges.push({ id: id(), materialId: m.id, kind, quantity: l.quantity, at: new Date().toISOString(), by: me.id, note: note ?? null });
+    }
+    return {};
+  },
+  deleteStockChange: async (key) => {
+    stockChanges = stockChanges.filter((c) => c.id !== key);
     return {};
   },
   workReport: async (from, to) =>

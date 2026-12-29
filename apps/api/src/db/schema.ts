@@ -41,6 +41,7 @@ export const visitTypeEnum = pgEnum("visit_type", [
   "manual_checkin",
   "manual_checkout",
 ]);
+export const stockChangeKindEnum = pgEnum("stock_change_kind", ["in", "count"]);
 export const materialMoveEnum = pgEnum("material_move", ["brought", "left_on_site", "taken_back"]);
 export const proposalKindEnum = pgEnum("proposal_kind", ["command", "blueprint"]);
 export const proposalStatusEnum = pgEnum("proposal_status", [
@@ -299,6 +300,7 @@ export const materials = pgTable(
     unit: text("unit").notNull(),
     sortOrder: integer("sort_order").notNull(),
     active: boolean("active").notNull().default(true),
+    minQuantity: doublePrecision("min_quantity"),
     createdAt: createdAt(),
   },
   (t) => [unique("materials_company_name_unit").on(t.companyId, t.name, t.unit)],
@@ -317,10 +319,32 @@ export const materialRecords = pgTable(
       .notNull()
       .references(() => employees.id),
     move: materialMoveEnum("move").notNull(),
+    /** For what was brought: false = bought on the way, not taken from the stock. */
+    fromStock: boolean("from_stock").notNull().default(true),
     at: timestamp("at", { withTimezone: true }).notNull(),
     createdAt: createdAt(),
   },
   (t) => [index("material_records_company_site_idx").on(t.companyId, t.siteId, t.at)],
+);
+
+/** Deliveries and counts; the rest of the stock follows from material_records (packages/shared/src/inventory.ts). */
+export const stockChanges = pgTable(
+  "stock_changes",
+  {
+    id: id(),
+    companyId: companyId(),
+    materialId: uuid("material_id")
+      .notNull()
+      .references(() => materials.id),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id),
+    kind: stockChangeKindEnum("kind").notNull(),
+    quantity: doublePrecision("quantity").notNull(),
+    note: text("note"),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("stock_changes_company_idx").on(t.companyId, t.materialId, t.at)],
 );
 
 export const materialLines = pgTable(

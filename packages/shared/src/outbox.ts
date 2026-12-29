@@ -15,7 +15,7 @@ export type OutboxRecord =
   | { kind: "progress"; siteId: string; updates: SetRoomProgressInput["updates"] }
   | { kind: "item"; siteId: string; itemId: string; input: SetSiteItemStatusInput }
   | { kind: "note"; siteId: string; note: string }
-  | { kind: "materials"; siteId: string; move: RecordMaterialsInput["move"]; lines: RecordMaterialsInput["lines"] }
+  | { kind: "materials"; siteId: string; move: RecordMaterialsInput["move"]; fromStock?: boolean; lines: RecordMaterialsInput["lines"] }
   | { kind: "materials-delete"; siteId: string; recordId: string }
   | { kind: "location"; siteId: string; input: SetSiteLocationInput };
 
@@ -50,7 +50,7 @@ function send(api: ApiClient, { id, at, record: r }: OutboxEntry): Promise<unkno
     case "note":
       return api.addSiteNote(r.siteId, r.note, id);
     case "materials":
-      return api.recordMaterials(r.siteId, { id, move: r.move, at, lines: r.lines });
+      return api.recordMaterials(r.siteId, { id, move: r.move, fromStock: r.fromStock, at, lines: r.lines });
     case "materials-delete":
       return api.deleteMaterialRecord(r.siteId, r.recordId);
     case "location":
@@ -144,7 +144,7 @@ export function withPendingMaterials(siteId: string, records: MaterialRecord[], 
     if (r.siteId !== siteId) continue;
     if (r.kind === "materials-delete") next = next.filter((m) => m.id !== r.recordId);
     else if (r.kind === "materials" && !next.some((m) => m.id === id)) {
-      next = [{ id, siteId, employeeId: userId, employeeName: userName, move: r.move, at, lines: r.lines }, ...next];
+      next = [{ id, siteId, employeeId: userId, employeeName: userName, move: r.move, at, fromStock: r.fromStock ?? true, lines: r.lines }, ...next];
     }
   }
   return next;

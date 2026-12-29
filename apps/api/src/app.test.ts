@@ -420,4 +420,47 @@ describe("materials and work report", () => {
     expect([other.stays, other.work, other.uses, other.sites.length]).toEqual([[], [], [], 1]);
     expect((await call(boss, "GET", "/v1/reports/work?from=2026-10-05&to=2026-10-01")).status).toBe(400);
   });
+
+  it("keeps the stock: deliveries and counts in, sites out and back", async () => {
+    const stock = async (who: Person, name: string) => (await call(who, "GET", "/v1/inventory")).body.find((m: any) => m.name === name);
+    const save = (who: Person, kind: string, lines: object[]) => call(who, "POST", "/v1/inventory", { kind, lines });
+    expect((await stock(boss, "1.5 线")).quantity).toBeNull();
+    expect((await save(boss, "in", [line("1.5 线", 300), line("网线", 100)])).status).toBe(201);
+    const { id } = await stock(boss, "1.5 线");
+    expect(await stock(boss, "网线")).toMatchObject({ quantity: 100, minQuantity: null });
+    expect((await save(boss, "in", [line("1.5 线", 0)])).status).toBe(400);
+
+    const now = () => new Date().toISOString();
+    await record(worker, siteB, { move: "brought", at: now(), lines: [line("1.5 线", 100)] });
+    await record(worker, siteB, { move: "brought", at: now(), fromStock: false, lines: [line("1.5 线", 50)] });
+    await record(worker, siteB, { move: "taken_back", at: now(), lines: [line("1.5 线", 30)] });
+    expect((await stock(boss, "1.5 线")).quantity).toBe(230);
+    await call(boss, "PATCH", `/v1/materials/${id}`, { minQuantity: 200 });
+    await call(boss, "PATCH", `/v1/materials/${id}`, { active: false });
+    await save(office, "count", [line("1.5 线", 180, "米", id)]);
+    expect(await stock(boss, "1.5 线")).toMatchObject({ quantity: 180, minQuantity: 200, active: true });
+
+    const detail = (await call(boss, "GET", `/v1/inventory/${id}`)).body;
+    expect(detail.entries.slice(0, 4).map((e: any) => [e.kind, e.change, e.after])).toEqual([
+      ["count", -50, 180],
+      ["back", 30, 230],
+      ["out", -100, 200],
+      ["in", 300, 300],
+    ]);
+    expect(detail.records.every((r: any) => r.lines.every((l: any) => l.name === "1.5 线"))).toBe(true);
+
+    // Managers of this company only.
+    for (const path of ["/v1/inventory", `/v1/inventory/${id}`]) expect((await call(worker, "GET", path)).status).toBe(403);
+    expect((await save(worker, "in", [line("1.5 线", 1)])).status).toBe(403);
+    expect((await call(otherBoss, "GET", `/v1/inventory/${id}`)).status).toBe(404);
+    expect(await stock(otherBoss, "1.5 线")).toBeUndefined();
+    await save(otherBoss, "count", [line("1.5 线", 1, "米", id)]);
+    expect((await stock(boss, "1.5 线")).quantity).toBe(180);
+    const change = `/v1/inventory/changes/${detail.entries[0].id}`;
+    await call(otherBoss, "DELETE", change);
+    expect((await stock(boss, "1.5 线")).quantity).toBe(180);
+    expect((await call(worker, "DELETE", change)).status).toBe(403);
+    await call(boss, "DELETE", change);
+    expect((await stock(boss, "1.5 线")).quantity).toBe(230);
+  });
 });

@@ -50,6 +50,13 @@
       "when": 1798508904249,
       "tag": "0006_materials_and_work_log",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798510731264,
+      "tag": "0007_inventory",
+      "breakpoints": true
     }
   ]
 }

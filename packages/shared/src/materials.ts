@@ -35,6 +35,8 @@ export interface Material {
   unit: string;
   /** false = no longer offered when recording; history is kept. */
   active: boolean;
+  /** Time to buy more when the stock is at or below this; null = no reminder. */
+  minQuantity: number | null;
 }
 
 const Name = z.string().trim().min(1).max(100);
@@ -42,7 +44,10 @@ export const CreateMaterialInput = z.object({ name: Name, unit: z.string().trim(
 export type CreateMaterialInput = z.infer<typeof CreateMaterialInput>;
 
 /** The unit can't change: earlier quantities were counted in it. */
-export const UpdateMaterialInput = z.object({ name: Name.optional(), active: z.boolean().optional() });
+export const UpdateMaterialInput = z.object({
+  name: Name.optional(), active: z.boolean().optional(),
+  minQuantity: z.number().min(0).max(1_000_000).nullable().optional(),
+});
 export type UpdateMaterialInput = z.infer<typeof UpdateMaterialInput>;
 
 export const RecordMaterialsInput = z.object({
@@ -50,6 +55,8 @@ export const RecordMaterialsInput = z.object({
   id: z.string().uuid().optional(),
   move: MaterialMove,
   at: z.string().datetime(),
+  /** For what was brought: false = bought on the way, so it never was in store. */
+  fromStock: z.boolean().default(true),
   /** Whose materials, when the office records it for someone; the sender otherwise. */
   employeeId: z.string().uuid().optional(),
   lines: z
@@ -63,7 +70,7 @@ export const RecordMaterialsInput = z.object({
     .min(1)
     .max(100),
 });
-export type RecordMaterialsInput = z.infer<typeof RecordMaterialsInput>;
+export type RecordMaterialsInput = z.input<typeof RecordMaterialsInput>;
 
 export interface MaterialRecord {
   id: string;
@@ -72,6 +79,7 @@ export interface MaterialRecord {
   employeeName: string;
   move: MaterialMove;
   at: string;
+  fromStock: boolean;
   lines: { name: string; unit: string; quantity: number }[];
 }
 
@@ -144,8 +152,11 @@ export function stockText(s: MaterialStock): string {
   return parts.join("，");
 }
 
-export const MOVE_LABELS: Record<MaterialMove, string> = {
+const MOVE_LABELS: Record<MaterialMove, string> = {
   brought: "带来",
   left_on_site: "剩下，留在工地",
   taken_back: "剩下，带走了",
 };
+
+export const moveLabel = (r: Pick<MaterialRecord, "move" | "fromStock">) =>
+  r.move === "brought" && !r.fromStock ? "带来（新买的）" : MOVE_LABELS[r.move];

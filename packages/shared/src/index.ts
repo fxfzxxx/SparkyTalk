@@ -9,6 +9,7 @@ export * from "./progress";
 export * from "./errors";
 export * from "./timeline";
 export * from "./materials";
+export * from "./inventory";
 export * from "./report";
 export * from "./attention";
 export * from "./site-color";
